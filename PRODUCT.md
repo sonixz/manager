@@ -1,7 +1,7 @@
 # PRODUCT · manAIger
 
 What the product does, for whom. It serves [VISION.md](VISION.md) and does not restate it. Facts are what the code
-of Loop 001 does; anything else is marked as an assumption.
+of Loops 001 and 002 does; anything else is marked as an assumption.
 
 ## The problem
 
@@ -16,8 +16,10 @@ of Loop 001 does; anything else is marked as an assumption.
 | Who | What they do with it | Status |
 |---|---|---|
 | The owner, in a terminal | starts the engine, starts sessions through the API, attaches with `tmux -L <socket> attach` | Loop 001 |
+| The owner, in the panel | sees the tree and the states, opens a session's screen, sends a line or a key, attaches, starts, stops, archives, restarts | Loop 002 |
 | An agent in a session | lists sessions, starts children, writes to them, waits for them, through the `manager` MCP server | Loop 001 |
-| A client program (the terminal panel of Loop 002; maybe the Godot app later) | calls the local API with the owner's token | the API exists; no client yet |
+| A client program (the panel is the first; maybe the Godot app later) | calls the local API with the owner's token | the panel since Loop 002 |
+| A real Claude Code session | listed, started a shell child, wrote to it, was refused on a stranger | tried once, Loop 002 ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)) |
 
 ## Value
 
@@ -42,6 +44,16 @@ of Loop 001 does; anything else is marked as an assumption.
 | Child rule in the engine | a session's token refused on a stranger's route, over HTTP | tested |
 | Nothing of the source's left-out parts | imports or calls of left-out modules, Windows programs, a cloud vendor or a model API in the package | 0, tested |
 
+## Measurable goals (Loop 002)
+
+| Goal | Measure | Result |
+|---|---|---|
+| From a running engine to the tree | time from `manager panel` to the list on screen | 0.46 s (docs/panel-run-loop-002.md) |
+| Start a shell from the panel | keys | 3 steps: n, a name, Enter |
+| Readable at 80 x 24 | name, state and tool of each row whole | tested; only the folder is cut, from the left |
+| The engine without the panel's library | modules of Textual or Rich loaded by the engine, the API, the MCP server, the commands | 0, tested |
+| A real agent and the token rule | refused on a stranger by the engine, with its own token | yes, once |
+
 ## User journey
 
 **Diagram: from a task too big for one agent to a result the owner reads.** Scope: Loop 001, one machine, the owner
@@ -64,11 +76,12 @@ flowchart LR
 What it shows: the path Loop 001 makes possible, from the owner's need to work delegated by an agent, and the one
 refusal the engine itself enforces. Why it matters: it is the reason the per-session tokens exist; before, the rule
 lived in the agent's MCP client, which held the owner's full token. What is left out: approvals (the owner presses
-keys through the API, an agent cannot), the terminal panel (Loop 002) and the Brain (Loop 003, proposed).
+keys through the API or the panel's key k, an agent cannot) and the Brain (proposed). Since Loop 002 the owner's
+side of this path is the panel: the states on the list, the child under its parent, attach with a.
 
 ## Non-goals
 
-- A window, a web page or a native terminal in this loop (the panel is Loop 002).
+- A web page, a native window, or a terminal emulator inside the panel (attach gives the real terminal).
 - Cloud machines, repositories and deploy keys, experts, secrets, the orchestrator, voice (left in Agent Manager GD;
   each may come back by name in a loop of its own).
 - macOS and native Windows.
@@ -77,4 +90,4 @@ keys through the API, an agent cannot), the terminal panel (Loop 002) and the Br
 
 - **Assumption:** the user installs tmux and their agent CLIs themselves; the engine never installs anything.
 - **Assumption:** Codex passes its environment to the MCP servers it starts, as Claude Code does, so the `manager`
-  server finds its session's token; not tried in Loop 001 (no real agent was run).
+  server finds its session's token; not tried yet (Claude Code was, in Loop 002: it does).

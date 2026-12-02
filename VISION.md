@@ -35,15 +35,17 @@ this page is marked **Assumption**: a proposal written for the owner to confirm,
 - **Assumption:** a holder of the user's model logins or keys: it launches the user's own CLIs as they are installed.
 - **Assumption:** something that changes the user's own Claude Code or Codex configuration: every option is of one
   launch only.
-- **Owner (2026-12-02):** not developed in the open: work happens in a private working repository, and the public
-  repository `manager` receives prepared commits, with the same public face as Archivist (a site, a devlog).
+- **Owner (2026-12-02):** the same public face as Archivist (a site, a devlog). First the work happened in a private
+  working repository and `manager` received one prepared commit; since that commit (0.1.0), the work happens in the
+  public repository itself, as with Archivist (relayed with Loop 002).
 
 ## Principles that decide trade-offs
 
 - **Assumption:** extracted, not rewritten: kept code keeps its behaviour, and a database of Agent Manager GD opens.
 - **Assumption:** the engine enforces the rules (who may write to whom), never only the client.
 - **Assumption:** say only what works today; mark what is a trial and what the owner has not decided.
-- **Assumption:** standard library only at runtime; one program the user installs (tmux).
+- **Assumption:** standard library only for the engine; one program the user installs (tmux). A client may need a
+  library (the panel needs Textual), installed only as an optional extra.
 
 ## How the vision changed
 
@@ -51,3 +53,5 @@ this page is marked **Assumption**: a proposal written for the owner to confirm,
   the engine as for Second Brain GD and Archivist; two repositories, a private working one, then one clean commit to
   `manager`; cut A; the brand manAIger, the repository `manager`, the package and the command `manager`.
 - 2026-12-02 · The owner asked for the public face: a site, a devlog, tags, and a prepared first commit for `manager`.
+- 2026-12-02 · manAIger 0.1.0 is public; the work goes on in the public repository. The owner decided Loop 002: a
+  terminal panel, the same idea as Archivist's, and one real Claude Code session in a trial engine.

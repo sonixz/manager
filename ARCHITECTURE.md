@@ -1,17 +1,19 @@
 # ARCHITECTURE · manAIger
 
-How the engine of Loop 001 is built. Every fact here was checked in the code of this repository (package
-`manager/`); the decisions it rests on are told in the [devlog of Loop 001](devlog/loop-001.html).
+How manAIger is built: the engine of Loop 001 and the panel of Loop 002. Every fact here was checked in the code of
+this repository (package `manager/`); the decisions it rests on are told in the devlog
+([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html)).
 
 ## System context
 
-**Diagram: the engine, who talks to it, and the trust boundaries.** Scope: one Linux or WSL machine, Loop 001. Last
-reviewed: 2026-12-02.
+**Diagram: the engine, who talks to it, and the trust boundaries.** Scope: one Linux or WSL machine, Loops 001 and
+002. Last reviewed: 2026-12-02.
 
 ```mermaid
 flowchart LR
   subgraph Machine["One machine, one user (trust boundary: the user's account)"]
-    Owner["The owner<br/>terminal, curl, a future panel"]
+    Owner["The owner<br/>a terminal, curl"]
+    Panel["The panel<br/>manager panel (optional extra)"]
     subgraph Engine["manager engine · python3 -m manager<br/>HTTP on 127.0.0.1 only"]
       API["Local API<br/>full token or a session token"]
     end
@@ -25,7 +27,9 @@ flowchart LR
   Providers["Model providers<br/>through the agents' own logins"]
 
   Owner -- "HTTP + full token" --> API
-  Owner -- "tmux -L socket attach" --> Tmux
+  Owner --> Panel
+  Panel -- "HTTP + full token" --> API
+  Panel -- "attach: the engine's own command" --> Tmux
   API -- "tmux commands" --> Tmux --> Agents
   Agents -- "hook.py writes state" --> Data
   API -- "reads and writes" --> Data
@@ -37,7 +41,7 @@ flowchart LR
 
 What it shows: the engine is one process that listens on 127.0.0.1 and drives a tmux server of its own; agents run
 inside that server and reach the engine back only through their MCP server, with their own session's token. Why it
-matters: the only network the engine uses is the loopback; everything that leaves the machine is the agents' own
+matters: the only network the engine and the panel use is the loopback; everything that leaves the machine is the agents' own
 traffic to their providers, with the user's own logins. Trust boundary: everything runs as one user; the token is
 the only thing that separates the owner's rights from a session's, and a process of the same user can still read
 files in the data folder (see Constraints). What is left out: the parts that stay in Agent Manager GD (window, cloud
@@ -45,12 +49,12 @@ machines, repositories, the Brain).
 
 ## Components and data flow
 
-**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loop 001. Last reviewed:
-2026-12-02.
+**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 and 002. Last
+reviewed: 2026-12-02.
 
 ```mermaid
 flowchart TB
-  Main["__main__.py<br/>serve · token · config · doctor"]
+  Main["__main__.py<br/>serve · panel · token · config · doctor"]
   Config["config.py<br/>MANAGER_* variables, checked"]
   API["api.py<br/>routes, who may call them"]
   Sessions["sessions.py<br/>launch, levels, access, state,<br/>send, keys, resume, fork, wrap-up"]
@@ -60,6 +64,8 @@ flowchart TB
   Hook["hook.py<br/>state/id.json"]
   MCP["mcp_agents.py<br/>seven session tools"]
   Extra["review.py · usage.py ·<br/>host.py · host_history.py"]
+  Client["client.py<br/>the API over HTTP"]
+  Panel["panel/<br/>app.py (Textual) · view.py"]
 
   Main --> Config
   Main --> API --> Sessions
@@ -70,6 +76,7 @@ flowchart TB
   Sessions -. "reads" .-> Hook
   API --> Extra
   MCP -- "HTTP" --> API
+  Main -. "panel" .-> Panel --> Client -- "HTTP" --> API
 ```
 
 | Part | Role | Where it keeps things |
@@ -83,6 +90,9 @@ flowchart TB
 | `hook.py` | called by the agent CLIs; writes the last event of a session; standalone, always exits 0 | `state/<id>.json` |
 | `mcp_agents.py` | the MCP server agents get (stdio, protocol 2025-06-18, server name `manager`) | nothing; reads `MANAGER_SESSION_TOKEN` |
 | `review.py`, `usage.py`, `host.py`, `host_history.py` | diffs and review comments; tokens from the agents' own logs; memory and processor from `/proc` | `data/host_history.sqlite3` |
+| `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
+| `panel/view.py` | what the panel shows, as plain data: the tree's rows, the words of each state, a folder that fits | nothing |
+| `panel/app.py` | the panel (Textual): the list, one session, the dialogs; every call in a worker thread; attach by suspending itself | `panel.json` in the data folder (the theme) |
 
 ## The main flow: an agent delegates
 
@@ -116,6 +126,44 @@ token from the data folder and checked the rule itself; any process of a session
 left out: reading (list, status, screen) is open to every session, as in the source; `restart_session` may bring
 back any ended session, in the caller's own name.
 
+## The panel
+
+**Diagram: the panel reads on a timer, acts in workers, and steps aside to attach.** Scope: `manager panel`, Loop
+002. Last reviewed: 2026-12-02.
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant U as Panel (Textual)
+  participant E as Engine API
+  participant T as tmux server
+  loop every 2 seconds, in a worker
+    U->>E: GET /tree (and /host every 10 s, /usage every minute)
+    E-->>U: groups, sessions, states
+    U->>U: change only the cells that changed
+  end
+  P->>U: a on a session
+  U->>E: GET /sessions/id/attach
+  E-->>U: tmux -L socket -f conf attach-session -t am_id
+  U->>T: suspend the panel, run that command, TMUX unset for it only
+  P->>T: Ctrl+B, D
+  T-->>U: the command ends, the panel comes back on the same screen
+```
+
+What it shows: the panel is one more client of the API, with the owner's token, and the terminal is tmux's own.
+Why it matters: the engine keeps every rule; the panel cannot do what `curl` cannot, and a session's screen is never
+emulated, only read as text (`GET /sessions/{id}/preview`) or handed over whole. What is left out: errors, which a
+worker turns into one notification (once per 30 s for a read that keeps failing, while the last rows stay); the
+dialogs (new session, keys, confirm), which are screens of their own, so that typing never fires a key of the list.
+
+- **Optional, and only there.** Textual is imported by `manager/panel/app.py` alone, when `manager panel` runs; a test
+  imports the engine, the API, the MCP server, the client and the panel's package and finds no `textual` or `rich`
+  module loaded. Without it the command exits 6 with the install line.
+- **The list does not blink.** A refresh with the same rows updates only the cells that changed; the table is
+  emptied and filled again only when a row comes or goes, and the cursor stays on its session (a test counts it).
+- **The token** is read from `runtime/api_token`, kept by the client, and never put on a screen or in a
+  notification (the tests search every screen they see).
+
 ## Constraints and trade-offs
 
 - **127.0.0.1 only, one user.** `MANAGER_HOST` accepts nothing else. Plain HTTP, one owner token, no rate limit: fine
@@ -126,8 +174,14 @@ back any ended session, in the caller's own name.
   session to read it, not the possibility. An OS sandbox (Claude Code's own, per session) closes it for Claude Code.
 - **Stricter than the mission for keys, level and permissions:** a session's token cannot press keys, change a
   level or permissions, even on its own child: approvals stay the owner's, as in the source.
-- **Extracted, not rewritten.** Kept modules are the source's, cut by whole methods; `store.py` is unchanged, so a
-  database made by Agent Manager GD at `bbd88a0` opens (tested with a SQL dump made by the source's own code).
-- **Standard library only** at runtime; tmux is the one program required; git for review and worktrees.
-- **Carried code is not type-checked yet** (`mypy` covers `config.py`, `tokens.py`, `__main__.py`, `tools/`): typing
-  the carried modules would rewrite them; it is in the backlog.
+- **Extracted, not rewritten.** Kept modules are the source's, cut by whole methods; `store.py` has its schema
+  unchanged (one method changed in Loop 002, below), so a database made by Agent Manager GD at `bbd88a0` opens
+  (tested with a SQL dump made by the source's own code).
+- **The wall clock is not trusted for order.** Under WSL it was measured stepping back and forth by up to 36 s
+  against the monotonic clock. Since Loop 002 the age of an agent's last hook is read on the monotonic clock (the
+  hook writes both), and a session's conversations keep their order (`last_seen` never goes back). The host history
+  still stamps its readings with the wall clock.
+- **Standard library only** for the engine; tmux is the one program required; git for review and worktrees. The
+  panel's library is the optional extra.
+- **Carried code is not type-checked yet** (`mypy` covers `config.py`, `tokens.py`, `client.py`, `__main__.py`,
+  `panel/`, `tools/`): typing the carried modules would rewrite them; it is in the backlog.

@@ -21,6 +21,10 @@ Publishing this source exposes no engine: a clone listens on 127.0.0.1 of the ma
   SHA-256 digest of it. With a session's token, the engine allows looking at sessions, starting children, writing to
   the session's own children and bringing back an ended session; every other route answers 403. The engine's token
   is never written into a session's environment, settings or MCP configuration (a test reads them).
+- **The panel** (`manager panel`) reads the engine's token from the same file, as `manager token` does, and talks to
+  127.0.0.1 only. It never shows the token: not on a screen, not in a notification (its tests search every screen
+  they see, and the pictures are searched before they are written). Attach runs the engine's own `tmux attach`
+  command, on the engine's own socket.
 
 ## What is known to be weak
 

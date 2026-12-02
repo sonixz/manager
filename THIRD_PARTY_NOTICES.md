@@ -19,6 +19,20 @@ are installed on the user's machine:
 | Claude Code, Codex | their own terms | the user's own tools, launched as installed; never bundled |
 | bubblewrap, socat | LGPL-2.0+, GPL-2.0 | optional, only for Claude Code's own sandbox; never installed by the engine |
 
+## The panel's library (the optional extra « panel »)
+
+Installed only by `pip install ".[panel]"`, from the package index, at the versions pip resolves; nothing is bundled.
+The engine never imports them. Seen in a fresh install on 2026-12-02:
+
+| Library | Version | Licence |
+|---|---|---|
+| Textual (pinned) | 8.2.8 | MIT |
+| Rich | 15.0.0 | MIT |
+| markdown-it-py, mdit-py-plugins, mdurl, linkify-it-py | 4.3.0, 0.7.0, 0.1.2, 2.2.0 | MIT |
+| platformdirs | 4.14.9 | MIT |
+| Pygments | 2.21.0 | BSD-2-Clause |
+| typing_extensions | 4.16.0 | PSF-2.0 |
+
 ## Development tools (not shipped)
 
 | Tool | Licence | Use |

@@ -5,19 +5,22 @@ Read [AGENTS.md](AGENTS.md) first: it holds the hard constraint about a live Age
 ## What this is
 
 The engine of Agent Manager GD, extracted: coding-agent sessions in a private tmux server, a local HTTP API on
-127.0.0.1, an MCP server for agents. Python package `manager`, command `manager`, brand manAIger. Standard library
-only at runtime. A first version, without a window; work happens in loops ([LOOP.md](LOOP.md)).
+127.0.0.1, an MCP server for agents, and a panel in the terminal (`manager panel`). Python package `manager`,
+command `manager`, brand manAIger. The engine uses the standard library only; the panel's library (Textual) is the
+optional extra « panel ». Work happens in loops ([LOOP.md](LOOP.md)).
 
 ## Commands
 
 ```sh
 python3 -m manager                                  # start (env: MANAGER_PORT, MANAGER_TMUX_SOCKET, MANAGER_HOME)
 python3 -m manager token | config | doctor
-pip install .                                       # optional: the `manager` command
-python3 -m unittest discover -s tests/python -t .   # tests (tmux and git needed for most)
+python3 -m manager panel                            # the panel, on a running engine (needs the extra)
+pip install .                                       # optional: the `manager` command; ".[panel]" adds Textual
+python3 -m unittest discover -s tests/python -t .   # tests (tmux and git needed for most; the panel's need Textual)
 ruff check .   &&   mypy                            # lint, type check (dev tools: uvx ruff, uvx mypy)
 python3 tools/check_public.py                       # nothing private in the tracked files
-python3 tools/make_public.py DEST                   # the public tree, into an empty folder
+python3 tools/make_public.py DEST                   # the tracked files, checked, into an empty folder
+python3 tools/panel_screenshots.py --png            # the pictures of the panel (devlog/img)
 ```
 
 Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MANAGER_TMUX_SOCKET` and
@@ -27,7 +30,11 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
 
 - Carried modules (`api.py`, `sessions.py`, `store.py`, `tmux.py`, `hook.py`, `mcp_agents.py`, `review.py`,
   `usage.py`, `host.py`, `host_history.py`) keep the source's layout and long lines; change them by whole methods.
-  New modules (`config.py`, `tokens.py`, `__main__.py`, `tools/`) are `ruff format`ted and type-checked.
+  New modules (`config.py`, `tokens.py`, `client.py`, `__main__.py`, `panel/`, `tools/`) are `ruff format`ted and
+  type-checked.
+- Only `manager/panel/app.py` imports Textual (`tests/python/test_panel_command.py`); the panel talks to the engine
+  through `manager/client.py`, never by importing the engine's modules.
+- Time between two events: the monotonic clock. Under WSL the wall clock steps back and forth by tens of seconds.
 - `store.py` must keep opening a database made by Agent Manager GD (`tests/python/test_store_compat.py`).
 - New settings go in `manager/config.py` (`VARIABLES`), `.env.example` and the README together.
 - A session's token opens only `api.py`'s `_as_session` routes; anything new is the owner's unless added there with a
