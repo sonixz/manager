@@ -1,0 +1,119 @@
+{
+ "schemaVersion": "loop0.report/1",
+ "projectId": "manager",
+ "loopId": "loop-003",
+ "summary": "manAIger 0.3.0: the panel now works the way Agent Manager GD does. `manager panel` shows two panes, the tree of sessions on the left and the selected session on the right in its real terminal (tmux attaches it), and what one types goes to the agent: letters, Enter, arrows, Escape, Ctrl keys, paste. Ctrl+Space moves between the tree and the session and is always shown. After a session is made, the keys go to it. A key lists the links on a session's screen, joins those cut over several lines and copies one. The tree can rename, move, fold, resume, fork, wrap up and remove. A written study of Agent Manager GD's window and of neighbouring projects is behind the design. 153 tests. Not done: the copy to the system clipboard, the mouse and Ctrl+Space were not tried in the owner's own terminal; Ctrl+Space cannot be changed yet; many views of Agent Manager GD are still missing and listed.",
+ "delivered": [
+  "docs/panel-and-agent-manager-gd.md: every function and navigation path of Agent Manager GD's window against the panel, three ways to put a real terminal beside the tree, and the neighbours studied (agent-manager by wainmann first), each credited with its licence.",
+  "The two panes: the panel lives in a session of its own on the engine's tmux server; the left pane is the tree, the right pane a nested client attached to the selected session. No new dependency.",
+  "Typing reaches the session shown and nothing else; Ctrl+Space or a click moves the focus; the status line always says where the keys go; after new, resume, fork and restart the keys go to the session; at start they go to the session shown last time, or to the only one.",
+  "Links: l lists the links of the session's screen, joined when wrapped; Enter copies one (tmux buffer, OSC 52, a file in the data folder, the system clipboard when a program for it is found), o opens one when the system can.",
+  "The tree: fold a group, the count of those waiting, marks for tool and level; rename, move to a group, resume, fork, wrap-up, remove, new, stop, restart, archive; every command that ends a running program asks first (restart did not; it does now).",
+  "A test records every tmux command the panel and the engine run and fails if one does not name the engine's socket.",
+  "Run in a real terminal: vim in the session pane; a real Claude Code session made from the dialog, its folder-trust menu, a prompt and an approval answered by typing in the pane (docs/run-loop-003.md). 14 pictures, front page, devlog, README, STATUS, BACKLOG, PRODUCT, ARCHITECTURE, SECURITY. Version 0.3.0."
+ ],
+ "changedFiles": [
+  ".github/workflows/ci.yml",
+  "ARCHITECTURE.md",
+  "BACKLOG.md",
+  "CLAUDE.md",
+  "CONTRIBUTING.md",
+  "PRODUCT.md",
+  "README.md",
+  "SECURITY.md",
+  "STATUS.md",
+  "devlog/index.html",
+  "devlog/loop-003.html",
+  "docs/panel-and-agent-manager-gd.md",
+  "docs/run-loop-003.md",
+  "index.html",
+  "loops/003-mission.md",
+  "manager/__init__.py",
+  "manager/__main__.py",
+  "manager/client.py",
+  "manager/engine.py",
+  "manager/panel/__init__.py",
+  "manager/panel/app.py",
+  "manager/panel/layout.py",
+  "manager/panel/pane.py",
+  "manager/panel/tree.py",
+  "manager/panel/view.py",
+  "pyproject.toml",
+  "tests/python/test_layout.py",
+  "tests/python/test_panel.py",
+  "tests/python/test_tree.py",
+  "tests/python/test_two_panes.py",
+  "tools/terminal_picture.py",
+  "loops/003-report.json",
+  "devlog/img/loop-003-* (14 files)"
+ ],
+ "decisions": [
+  "Said by the owner (2026-12-02), after using 0.2.1: the interface is not good enough; a word typed into an agent did not appear; a small panel of sessions on the left, as in Agent Manager GD, was expected; the functions and navigation of Agent Manager GD are to be checked and are the reference; a login link was hard to copy.",
+  "Said by the owner (2026-12-02): other repositories like Agent Manager may be read to understand the goal; one was named and studied first.",
+  "Chosen by the build session after a prototype, kept by the piloting session: the panel lives inside tmux (way A of the study) rather than a terminal emulator in Python or tmux control mode.",
+  "Chosen: Ctrl+Space is the panel's one key; in the session pane Ctrl+B is tmux's prefix, so an agent's own Ctrl+B is typed twice.",
+  "Found by the piloting session's own run and fixed before the push: after a session was made the focus stayed on the tree and typed words ran its one-letter commands.",
+  "The one-screen panel of 0.2 stays behind --one-screen."
+ ],
+ "tests": [
+  {
+   "command": "python -m unittest discover -s tests/python -t . with the panel extra: Python 3.12 once, 3.13 twice, on the last commit (piloting session, clean environment)",
+   "result": "passed",
+   "notes": "153 tests, 1 skipped (the real Claude Code run). Before the last commit, one run in four had one failure in a test of the one-screen panel that read a toast which disappears after 5 seconds; the tests now record notices as they are given. Not reproduced since; cause likely, not proven."
+  },
+  {
+   "command": "python3.12 -m unittest discover -s tests/python -t . without the panel extra",
+   "result": "passed",
+   "notes": "153 tests, 24 skipped."
+  },
+  {
+   "command": "ruff check . ; mypy ; python3 tools/check_public.py",
+   "result": "passed",
+   "notes": "mypy: 26 files."
+  },
+  {
+   "command": "Real use, piloting session: `manager panel` alone in a real tmux terminal on a trial port and socket: the engine starts, two panes, n and a name make a session, the words typed next reach its shell, Ctrl+Space both ways, q leaves the session and the engine alive, `manager stop`",
+   "result": "passed",
+   "notes": "Done twice: the first time it found the focus fault, the second time on the fix."
+  },
+  {
+   "command": "Real use, build session: vim and one real Claude Code session in the session pane (docs/run-loop-003.md)",
+   "result": "passed",
+   "notes": "Before the focus fix; not repeated after it with a real agent."
+  },
+  {
+   "command": "The live Agent Manager GD after the loop: /health on its port, tmux ls on its socket (read only)",
+   "result": "passed",
+   "notes": "Same sessions; untouched."
+  },
+  {
+   "command": "Copy of a link to the system clipboard and opening it in a browser; the mouse's drag and wheel; Ctrl+Space in the owner's terminal program",
+   "result": "not_run",
+   "notes": "Passed to tmux and tested with stand-ins; not tried in a real desktop terminal. The owner's machine is the first real try."
+  },
+  {
+   "command": "CI on GitHub for this loop's commits (Python 3.10 to 3.14)",
+   "result": "not_run",
+   "notes": "Runs on the push that carries this report; result given to the owner after."
+  }
+ ],
+ "blockers": [
+  "GitHub Pages is still to be enabled by the owner in the repository's settings."
+ ],
+ "remainingWork": [
+  "Ctrl+Space cannot be changed; a terminal that keeps it leaves only the click to reach the tree.",
+  "Stray typing followed by Enter in the rename dialog still renames.",
+  "Archive cannot be undone from the panel.",
+  "Not in the panel yet: grid and board views, a palette, history, review of changes, usage and host pages, a queue of those waiting with approve and refuse, a session's level after its start, group order, drag and drop.",
+  "Before its first hook an agent waiting on the folder-trust question shows « working »; after « done » a real agent went back to « working » once, cause unknown.",
+  "No Codex session tried.",
+  "A program in a session can still read the engine's token file; only Claude Code sessions get deny rules on it."
+ ],
+ "recommendedNextSteps": [
+  "The owner tries 0.3.0 on the machine where 0.2.1 disappointed and says what still catches: typing, Ctrl+Space, a login link with l.",
+  "From the list of what Agent Manager GD has and the panel has not, the owner gives an order.",
+  "The owner enables GitHub Pages."
+ ],
+ "reportedAt": "2026-12-02T21:10:00Z",
+ "submittedBy": "Claude Code (Claude Fable 5.2), piloting session loop0, with a build session (Claude Opus 5.5) started through Agent Manager"
+}
