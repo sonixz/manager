@@ -845,7 +845,7 @@ class Panel(App):
         self.push_screen(SessionsScreen())
         self.read_tools()
         if self.said:
-            self.notify(self.said[:1].upper() + self.said[1:] + ".", timeout=12)
+            self.notify(self.said[:1].upper() + self.said[1:] + ".", timeout=8)
 
     @work(thread=True)
     def read_tools(self) -> None:

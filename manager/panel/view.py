@@ -21,7 +21,7 @@ STATE_MARKS = {
 }
 STATE_WORDS = {
     "working": "working",
-    "approval": "waits for your OK (Enter approves, Escape refuses: key k)",
+    "approval": "waits for your OK (Enter approves it here; to refuse, k then Escape)",
     "waiting": "asks you something (type a line: key t)",
     "wrapping": "writing its summary",
     "done": "done: its turn is over",

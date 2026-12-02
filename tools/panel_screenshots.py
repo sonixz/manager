@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Takes the pictures of the panel: the real panel, on a real engine started by this tool, with stand-in agents.
 
-    python3 tools/panel_screenshots.py [--out devlog/img] [--png]
+    python3 tools/panel_screenshots.py [--out devlog/img] [--png] [--loop 002a]
 
 It needs the extra « panel » (Textual) and tmux. Everything it starts is its own: a throwaway data folder and home
 under a temporary folder, the engine's HTTP server in this process on a free port, a tmux server on the socket
@@ -116,9 +116,10 @@ class Place:
             ("README.md", "# api\n"),
         ):
             Path(self.home, "code/api", name).write_text(text, encoding="utf-8")
-        os.environ.update(
-            {"HOME": self.home, "SHELL": "/bin/bash", "PATH": os.path.join(self.home, "bin") + ":" + os.environ["PATH"]}
-        )
+        # a PATH of its own: the stand-ins and the system's folders, never a real claude or codex of the caller's
+        system = [os.path.dirname(shutil.which("tmux") or "/usr/bin/tmux"), "/usr/local/bin", "/usr/bin", "/bin"]
+        path = os.pathsep.join(dict.fromkeys([os.path.join(self.home, "bin"), *system]))
+        os.environ.update({"HOME": self.home, "SHELL": "/bin/bash", "PATH": path})
         os.environ.pop("TMUX", None)
         self.tmux = Tmux("manager-shots", tmpdir=self.tmp)
         self.s = Sessions(Store(os.path.join(self.data, "data", "sessions.sqlite3")), self.tmux, self.data)
@@ -162,7 +163,7 @@ class Place:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
-async def shoot(place: Place, made: dict[str, dict], out: Path, light: bool, png: bool) -> list[Path]:
+async def shoot(place: Place, made: dict[str, dict], out: Path, light: bool, png: bool, loop: str) -> list[Path]:
     from manager.panel.app import Panel, screen_text
 
     saved: list[Path] = []
@@ -182,7 +183,7 @@ async def shoot(place: Place, made: dict[str, dict], out: Path, light: bool, png
         svg = self_contained(app.export_screenshot(title=title))
         if place.token in svg or place.token in screen_text(app) or place.tmp in svg:
             raise RuntimeError(f"a token or a temporary folder is in the picture {name}: not saved")
-        path = out / f"loop-002-{name}{suffix}.svg"
+        path = out / f"loop-{loop}-{name}{suffix}.svg"
         path.write_text(svg, encoding="utf-8")
         saved.append(path)
         if png:
@@ -215,11 +216,18 @@ async def shoot(place: Place, made: dict[str, dict], out: Path, light: bool, png
         await pilot.press("escape")
         await pilot.press("escape")
         await wait_for("Backend (3)")
+        # Codex is taken away now (its running stand-in goes on): the dialog, read at its opening, says so
+        os.remove(os.path.join(place.home, "bin", "codex"))
         await pilot.press("n")
         await wait_for("Start a session")
         for ch in "Fix the login page":
             await pilot.press(ch if ch != " " else "space")
         await save("new", "manAIger · start a session")
+        from textual.widgets import Select
+
+        app.screen.query_one("#tool", Select).value = "codex"
+        await wait_for("not installed: install it")
+        await save("missing-tool", "manAIger · a tool that is not installed")
         await pilot.press("escape")
         await wait_for("Backend (3)")
         await pilot.press("s")
@@ -241,6 +249,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", default=str(REPO / "devlog" / "img"))
     ap.add_argument("--png", action="store_true")
+    ap.add_argument("--loop", default="002a", help="the loop the pictures are named after (loop-<loop>-*.svg)")
     a = ap.parse_args()
     try:
         import textual  # noqa: F401
@@ -255,8 +264,8 @@ def main() -> int:
     place = Place()
     try:
         made = place.sessions()
-        saved = asyncio.run(shoot(place, made, out, light=False, png=a.png))
-        saved += asyncio.run(shoot(place, made, out, light=True, png=a.png))
+        saved = asyncio.run(shoot(place, made, out, light=False, png=a.png, loop=a.loop))
+        saved += asyncio.run(shoot(place, made, out, light=True, png=a.png, loop=a.loop))
     finally:
         place.close()
     if a.png and not any(p.suffix == ".png" for p in saved):

@@ -107,6 +107,7 @@ def run_panel(cfg: config.Config) -> int:
             f"{engine.log_path(cfg.home)}); it keeps running after the panel: `manager stop` stops it"
         )
         print(f"manager: {said}", file=sys.stderr, flush=True)
+        said = f"an engine was started for you (pid {pid}); it keeps running after the panel: `manager stop` stops it"
     try:
         with open(cfg.token_path, encoding="utf-8") as f:
             token = f.read().strip()
