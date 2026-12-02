@@ -1,0 +1,118 @@
+{
+ "schemaVersion": "loop0.report/1",
+ "projectId": "manager",
+ "loopId": "loop-002a",
+ "summary": "manAIger 0.2.1 answers what the owner's first use of 0.2.0 on another machine found. `manager panel` alone is now enough: with no engine on its port it starts one itself and leaves it running; `manager status` and `manager stop` say and stop it. A tool that is not installed is refused with one sentence that names the program and how to get it, instead of leaving a dead session. A session whose program ended reads « ended » with its exit status. A session's screen says it is a view, and the arrows, Enter, Tab and digits go straight to the session, so an agent's menu can be answered without attaching. The README gives the first steps on a fresh machine. 132 tests. Not done: the owner has not yet tried 0.2.1; Python 3.14 is checked by CI only; no Codex session; the state after « done » with a real agent is still unexplained.",
+ "delivered": [
+  "`manager panel` starts an engine when none answers on its port (detached, its output in runtime/engine.log), says so, and leaves it running at quit; a second panel uses it.",
+  "`manager status` and `manager stop`, by the engine's own record (pid, start mark, port, instance id also given by /health); stop signals that pid only and refuses when the port is answered by something else.",
+  "A missing program: POST /sessions answers 400 with one sentence (program, install line, first login) and leaves no record and no tmux session; GET /tools says what is installed; the panel's dialog marks it. A program installed after the engine started is found without a restart.",
+  "An ended program reads « exited » with its status in the API and « ended N » in the panel; a program that ends at once no longer takes down the tmux server.",
+  "A session's screen says it is a view and how to act; arrows, Enter, Tab, Shift+Tab and 1 to 3 pass to the session through the keys route; nothing passes while a line is typed.",
+  "README and front page: first steps on a fresh machine (under WSL clone in the Linux home; apt update, python3-venv, tmux; Claude Code and Codex optional, log in once in a plain terminal); the quick start is clone, venv, install, `manager panel`.",
+  "Version 0.2.1; Python 3.14 in the CI matrix and the classifiers; devlog/loop-002a.html, pictures, STATUS, BACKLOG."
+ ],
+ "changedFiles": [
+  ".github/workflows/ci.yml",
+  "ARCHITECTURE.md",
+  "BACKLOG.md",
+  "CLAUDE.md",
+  "CONTRIBUTING.md",
+  "PRODUCT.md",
+  "README.md",
+  "SECURITY.md",
+  "STATUS.md",
+  "devlog/index.html",
+  "devlog/loop-002a.html",
+  "docs/run-loop-002a.md",
+  "index.html",
+  "loops/002a-mission.md",
+  "manager/__init__.py",
+  "manager/__main__.py",
+  "manager/api.py",
+  "manager/client.py",
+  "manager/engine.py",
+  "manager/panel/__init__.py",
+  "manager/panel/app.py",
+  "manager/panel/view.py",
+  "manager/sessions.py",
+  "manager/tmux.py",
+  "pyproject.toml",
+  "tests/python/test_cli.py",
+  "tests/python/test_engine.py",
+  "tests/python/test_engine_process.py",
+  "tests/python/test_panel.py",
+  "tests/python/test_panel_command.py",
+  "tests/python/test_programs.py",
+  "tests/python/test_tokens.py",
+  "tools/panel_screenshots.py",
+  "loops/002a-report.json",
+  "devlog/img/ (14 pictures added or changed)"
+ ],
+ "decisions": [
+  "Reported by the owner (2026-12-02), from a first use on another machine: one should not need two terminals; a session with a tool that is not installed ended as a dead pane; an agent's first-run menu on a session's screen could not be answered and nothing said why.",
+  "Chosen by the piloting session: answer these at once in a follow-up loop rather than wait for Loop 003.",
+  "Chosen by the build session: an engine started by the panel keeps running when the panel quits, because sessions outlive the panel; `manager stop` is the way to stop it.",
+  "Chosen by the build session: only a short list of keys passes from a session's screen (arrows, Enter, Tab, Shift+Tab, 1 to 3); Escape stays the panel's « back » and is sent with k."
+ ],
+ "tests": [
+  {
+   "command": "python -m unittest discover -s tests/python -t . with the panel extra: Python 3.12 once, Python 3.13 twice (piloting session, clean environment)",
+   "result": "passed",
+   "notes": "132 tests, 1 skipped (the real Claude Code run). No timing failure in these three runs."
+  },
+  {
+   "command": "python3.12 -m unittest discover -s tests/python -t . without the panel extra",
+   "result": "passed",
+   "notes": "132 tests, 14 skipped."
+  },
+  {
+   "command": "ruff check . ; mypy ; python3 tools/check_public.py",
+   "result": "passed",
+   "notes": "mypy: 22 files."
+  },
+  {
+   "command": "Real use, piloting session: an installed 0.2.1 on a trial port, socket and folder: status with no engine (exit 7), start, status, POST /sessions with tool claude on a PATH without it, GET /tools, stop, status",
+   "result": "passed",
+   "notes": "The refusal names the program, the install line and the first login; stop stopped that pid only."
+  },
+  {
+   "command": "Real use, build session: `manager panel` alone from a fresh clone in a real terminal (docs)",
+   "result": "passed",
+   "notes": "Not repeated by hand by the piloting session."
+  },
+  {
+   "command": "The live Agent Manager GD after the loop: /health on its port, tmux ls on its socket (read only)",
+   "result": "passed",
+   "notes": "Untouched."
+  },
+  {
+   "command": "The suite on Python 3.14",
+   "result": "not_run",
+   "notes": "No 3.14 on the build machine; CI has it in its matrix from this loop and runs on the push that carries this report."
+  },
+  {
+   "command": "The owner's own try of 0.2.1 on the machine where 0.2.0 caught",
+   "result": "not_run",
+   "notes": "To do after the push: git pull, pip install, `manager panel`."
+  }
+ ],
+ "blockers": [
+  "GitHub Pages is still to be enabled by the owner in the repository's settings."
+ ],
+ "remainingWork": [
+  "After « done », a real agent's state went back to « working »; cause not found.",
+  "Before its first hook, an agent waiting on the folder-trust question shows « working ».",
+  "No Codex session tried.",
+  "The host history still stamps its readings with the wall clock.",
+  "A program in a session can still read the engine's token file; only Claude Code sessions get deny rules on it.",
+  "The panel shows no diff review, no history, no worktree action; not tried on macOS or native Windows."
+ ],
+ "recommendedNextSteps": [
+  "The owner tries 0.2.1 with `manager panel` alone and says what still catches.",
+  "The owner enables GitHub Pages.",
+  "Loop 003, to choose with the owner: the link to the Brain through Archivist, the repositories and their keys, or the diff review in the panel."
+ ],
+ "reportedAt": "2026-12-02T19:10:00Z",
+ "submittedBy": "Claude Code (Claude Fable 5.2), piloting session loop0, with a build session (Claude Opus 5.5) started through Agent Manager"
+}
