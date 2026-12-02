@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 002a · One terminal, and saying what is missing · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 002a · 2026-12-02</p>
+<h1>One terminal, and saying what is missing</h1>
+<p class="meta">manAIger 0.2.1: what the owner's first use of 0.2.0 on another machine found, the same day, and what
+was done about each point.</p>
+
+<h2>What started it</h2>
+<p>The owner installed 0.2.0 on another machine (WSL, Ubuntu, Python 3.14). The engine and the panel started.
+Then things caught, one after the other:</p>
+<ul>
+<li>it took two terminals, one for the engine and one for the panel;</li>
+<li>Claude Code was chosen in the dialog where it was not installed: the session was made anyway and showed only
+« Pane is dead (status 127) »;</li>
+<li>the first steps on a fresh machine (where to clone under WSL, which packages) were nowhere;</li>
+<li>on a session's screen, Claude Code's first-run menu could not be answered: nothing said the screen is a view,
+nor that <code>a</code> attaches;</li>
+<li>Python 3.14 was not in CI.</li>
+</ul>
+<div class="card">
+<p><strong>2026-12-02 · The owner decided</strong>, through the session that pilots the loops (no words of the owner
+are quoted here): the panel alone is enough and starts an engine itself, left running when it quits, with
+<code>manager stop</code> and <code>manager status</code>, stops by pid only; the engine refuses a tool it cannot find
+and the panel shows which are installed; an ended program reads as ended with its status; first steps in the README
+and on the front page, including a first login to Claude Code by hand; the session screen says it is a view and, if
+it can be done well, passes the keys of an agent's menu; Python 3.14 in CI. Version 0.2.1.</p>
+</div>
+
+<h2>What was done, in order</h2>
+<div class="wrap"><table>
+<tr><th>Step</th><th>What changed</th></tr>
+<tr><td>Mission</td><td><code>loops/002a-mission.md</code>, committed before any code.</td></tr>
+<tr><td>One terminal</td><td><code>manager/engine.py</code>: the engine writes a record when it listens (pid, the
+start mark of that process, port, an instance id that <code>/health</code> also answers). <code>manager panel</code>
+starts an engine when nothing answers, in a session of its own, its output in <code>runtime/engine.log</code>.
+<code>manager status</code> and <code>manager stop</code> read the record; stop signals that pid only when all of it
+agrees. SIGTERM ends the engine like Ctrl+C.</td></tr>
+<tr><td>A missing tool</td><td>The engine looks the program up at each start, on its PATH then in
+<code>~/.local/bin</code>, and refuses in one sentence before any record or tmux session exists.
+<code>GET /tools</code> says which tools are installed; the dialog marks them.</td></tr>
+<tr><td>An ended program</td><td>tmux's exit status reaches the API; the panel says « ended 127 » and what it means.</td></tr>
+<tr><td>The session screen</td><td>A line under it says it is a view; the arrows, Enter, Tab, Shift+Tab and 1 to 3
+go straight to the session.</td></tr>
+<tr><td>Documents</td><td>First steps on a fresh machine in the README and on the front page; STATUS, BACKLOG,
+ARCHITECTURE, SECURITY, PRODUCT; this page. Python 3.14 in CI and the classifiers. Version 0.2.1.</td></tr>
+</table></div>
+
+<h2>One command</h2>
+<figure>
+<div class="shot"><picture>
+<source srcset="img/loop-002a-sessions.png" media="(prefers-color-scheme: dark)">
+<img src="img/loop-002a-sessions-light.png" width="1238" height="782" alt="The list of sessions in the panel, version 0.2.1.">
+</picture></div>
+<figcaption>The same list as in Loop 002, now from one command. « Claude Code » and « Codex » in the pictures are
+stand-ins that print a screen; the panel, the engine and the shells are real.</figcaption>
+</figure>
+<p>From a fresh clone, in a real terminal, with no engine running (the whole run is in
+<a href="https://github.com/sonixz/manager/blob/main/docs/run-loop-002a.md">docs/run-loop-002a.md</a>):</p>
+<pre><code>$ manager status
+not running on port 8757
+$ cd ~/code &amp;&amp; manager panel
+(the list on screen 0.78 s after the command, the engine's start included)
+  An engine was started for you (pid 282656); it keeps running after the panel: `manager stop` stops it.
+$ q        # the panel ends; its engine does not
+manager: no engine answered on 127.0.0.1:8757, so one was started in the background (pid 282656, log: &lt;tmp&gt;/data/runtime/engine.log); it keeps running after the panel: `manager stop` stops it
+$ manager status
+running: pid 282656, port 8757, version 0.2.1, since 2026-12-02 13:49
+$ manager stop
+stopped the engine (pid 282656, port 8757); its sessions keep running in tmux, and the next start finds them
+$ tmux -L manager-run6 ls
+am_0a17f79f: 1 windows (created Wed Dec  2 13:49:36 2026)</code></pre>
+<p>The stop is careful on purpose: on the machine where this was built, another app's engine runs, and a stop by
+name could have hit it. <code>manager stop</code> signals a pid only when the engine's record names it, the process
+still has the start mark written there, and the port answers <code>/health</code> with the record's instance id. A
+test puts a live process of its own and a port answering as « someone else » under a record: the stop is refused
+(exit 8) and the process is never signalled.</p>
+
+<h2>Saying what is missing</h2>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-002a-missing-tool.png" width="1238" height="782" alt="The dialog with Codex chosen, marked not installed, and how to get it."></div>
+<figcaption>A tool whose program is not found is marked in the dialog, with how to get it. The tools are read again
+at each opening, so one installed meanwhile shows at once.</figcaption>
+</figure>
+<p>Choosing it anyway, the engine answers in one sentence and makes nothing:</p>
+<pre><code>start: Claude Code is not installed here: no program « claude » on the engine's PATH or in ~/.local/bin; install it
+with: curl -fsSL https://claude.ai/install.sh | bash, then run claude once in a terminal to log in, then start the
+session again</code></pre>
+<p>Two things were found on the way:</p>
+<ul>
+<li><strong>tmux takes a new pane's PATH from the client that asks</strong>, not from the session's <code>-e PATH</code>
+(tried by hand: the pane printed the client's PATH and did not find a program in the folder given by <code>-e</code>).
+So the engine calls tmux with the PATH it searched, and what it found is what the session runs.</li>
+<li><strong>A program that ends at once could take the tmux server down</strong> when it was the server's only
+session, before the option that keeps a dead pane was set on it. That option is now set in the same tmux call that
+makes the session; the test that showed it fails without the change.</li>
+</ul>
+<p>A program that ended now reads « ended » with its exit status: « ended 127 » is « its program was not found », 126
+« could not be run », 130 « interrupted ».</p>
+
+<h2>A view, and the keys that pass</h2>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-002a-approval.png" width="1238" height="782" alt="A session waiting for approval; under its screen, two lines say it is a view, that a attaches, and which keys are passed."></div>
+<figcaption>Under every session's screen: it is a view; <code>a</code> attaches; and the keys passed to it.</figcaption>
+</figure>
+<p>The arrows, Enter, Tab, Shift+Tab and 1, 2, 3 now go straight to the session, through the engine's keys route
+(only keys the engine allows), so an agent's menu or question is answered from the panel. Escape is not passed: it
+is the panel's « back » everywhere, and a screen one cannot leave is worse; <code>k</code> sends an Escape. Letters
+are not passed either: they are the panel's keys. While a line is being typed (<code>t</code>), nothing passes. In the
+real-terminal run, <code>1 2 3</code> reached a shell without attaching.</p>
+
+<h2>Choices made</h2>
+<ul>
+<li><strong>The background engine is the same program</strong> as <code>python3 -m manager</code>, with the panel's
+environment and settings; nothing else listens, and only on 127.0.0.1.</li>
+<li><strong><code>manager stop</code> with nothing to stop</strong> says so and exits 0; a port held by something
+it cannot identify is exit 8, for status and stop.</li>
+<li><strong>~/.local/bin is looked in</strong> after the PATH, because Claude Code's installer puts its program
+there and a fresh Ubuntu login adds that folder to the PATH only if it already existed.</li>
+<li><strong>Python 3.14:</strong> in CI and the classifiers; there is no 3.14 on the machine where this was built, so
+it is checked by CI only.</li>
+</ul>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th class="num">Count</th></tr>
+<tr><td>At the end of Loop 002</td><td class="num">121</td></tr>
+<tr><td>The engine as a process: started by the panel and still there after it, status, stop; a start that fails says
+why; a stop never touches what it cannot identify (the old « without an engine » test became « a port held by
+something else »)</td><td class="num">3</td></tr>
+<tr><td>Programs: refused and nothing left; installed later and found; ~/.local/bin and the session's PATH; an ended
+program and its status; the lookup itself</td><td class="num">5</td></tr>
+<tr><td>The panel: the view line and the passed keys; a tool marked and refused; « ended 3 » on the list</td><td class="num">3</td></tr>
+<tr><td><strong>Total, offline</strong>, passing on Python 3.12 and 3.13, with the panel's extra and without it, and
+with no <code>claude</code> on the PATH at all</td><td class="num"><strong>132</strong></td></tr>
+</table></div>
+<p><code>test_cli</code> now also checks that a foreground engine is known to <code>manager status</code> and ended by
+<code>manager stop</code>. Four carried tests in <code>test_engine</code> turn a shell into Claude Code without running
+it: they now get stand-in programs on their PATH, since the engine looks for the program.</p>
+
+<h2>What is left, and what was not tried</h2>
+<ul>
+<li>Escape and letters are not passed from a session's screen; selecting text or a full-screen program still needs
+<code>a</code>.</li>
+<li>Nothing starts the engine at login; one started by the panel lives until <code>manager stop</code>, a reboot or the
+end of the WSL instance.</li>
+<li>A tool installed outside the engine's PATH and <code>~/.local/bin</code> is found only after the engine is started
+again from a shell that finds it.</li>
+<li>Python 3.14: CI only here. No real Codex session yet. macOS and native Windows were not tried.</li>
+</ul>
+
+<h2>Next</h2>
+<p>Not decided yet: the owner chooses. The <a href="https://github.com/sonixz/manager/blob/main/BACKLOG.md">backlog</a>
+lists what is left, in order.</p>
+</main>
+</body>
+</html>
