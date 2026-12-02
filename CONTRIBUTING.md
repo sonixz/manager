@@ -22,7 +22,8 @@ ruff format --check manager/config.py manager/tokens.py manager/__main__.py tool
   tests/python/test_cli.py tests/python/test_tokens.py tests/python/test_store_compat.py \
   tests/python/test_boundaries.py tests/python/test_check_public.py tests/python/test_make_public.py \
   manager/client.py manager/panel tests/python/test_panel.py tests/python/test_panel_command.py \
-  manager/engine.py tests/python/test_engine_process.py tests/python/test_programs.py
+  manager/engine.py tests/python/test_engine_process.py tests/python/test_programs.py \
+  tests/python/test_layout.py tests/python/test_tree.py tests/python/test_two_panes.py
 mypy                                               # type check (new modules; carried ones are listed as ignored)
 python3 -m unittest discover -s tests/python -t .  # the tests, offline (with ".[panel]" installed, the panel's too)
 python3 tools/check_public.py                      # no machine path, key, vendor or selling word, French quote

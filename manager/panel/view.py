@@ -230,3 +230,57 @@ def host_line(host: dict[str, Any] | None, usage: dict[str, Any] | None, today: 
         day = next((d for d in usage.get("days", []) if d.get("day") == today), None)
         parts.append(f"tokens today {number(day['total'])}" if day else "tokens today 0")
     return " · ".join(parts)
+
+
+# ---------------------------------------------------------------------- Loop 003: the narrow tree of the two panes
+GLYPHS = {
+    "working": "●",
+    "approval": "◆",
+    "waiting": "◆",
+    "wrapping": "◐",
+    "done": "✓",
+    "idle": "○",
+    "exited": "✕",
+    "missing": "✕",
+    "archived": "·",
+}
+TOOL_GLYPHS = {"claude": "✻", "codex": "◎", "shell": "❯"}  # as in Agent Manager GD (session_card.gd)
+LEVEL_MARKS = {"ask": "?", "full": "!"}  # the two levels worth a glance: asks before every change, never asks
+WAITING = ("approval", "waiting")
+
+
+def session_state(s: dict[str, Any]) -> str:
+    return str(s.get("activity") or s.get("state") or "")
+
+
+def waiting_count(rows: list[Row]) -> int:
+    return sum(1 for r in rows if r.session is not None and session_state(r.session) in WAITING)
+
+
+def visible_rows(rows: list[Row], folded: set[str]) -> list[Row]:
+    """The rows shown: a folded group keeps its own row and hides its sessions."""
+    return [r for r in rows if r.session is None or not r.group or r.group not in folded]
+
+
+def tree_line(row: Row, room: int, folded: bool = False, waiting: int = 0) -> str:
+    """One row of the narrow tree: « ▾ Group 3 · 1⚑ » or « ● ✻ name ? »."""
+    if row.session is None:
+        tail = f" {row.count}" + (f" · {waiting}⚑" if waiting else "")
+        return cut(f"{'▸' if folded else '▾'} {row.group}", max(4, room - len(tail))) + tail
+    s = row.session
+    depth = row.depth - (1 if row.group else 0)
+    indent = "  " * (1 if row.group else 0) + ("  " * max(0, depth - 1) + "└ " if depth > 0 else "")
+    head = f"{indent}{GLYPHS.get(session_state(s), '?')} {TOOL_GLYPHS.get(str(s.get('tool')), '·')} "
+    mark = LEVEL_MARKS.get(str(s.get("level") or ""), "")
+    tail = f" {mark}" if mark else ""
+    return head + cut(str(s.get("name", "")), max(3, room - len(head) - len(tail))) + tail
+
+
+def status_text(s: dict[str, Any] | None, waiting: int) -> str:
+    """What the panel's tmux status line says beside the focus key."""
+    out = []
+    if s is not None:
+        out.append(f"« {cut(str(s.get('name', '')), 24)} » {state_mark(session_state(s), s)}")
+    if waiting:
+        out.append(f"{waiting} waiting for you")
+    return " · ".join(out)

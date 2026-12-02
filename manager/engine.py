@@ -51,12 +51,13 @@ def process_mark(pid: int) -> str | None:
         return None
 
 
-def write_record(home: str, port: int, instance: str, version: str) -> None:
-    """Written by the engine itself once it listens (0600, replaced whole)."""
+def write_record(home: str, port: int, instance: str, version: str, tmux_socket: str = "", tmux_tmpdir: str = "") -> None:
+    """Written by the engine itself once it listens (0600, replaced whole). The tmux socket and TMUX_TMPDIR it uses
+    tell the panel which tmux server to build its panes on (Loop 003)."""
     os.makedirs(os.path.join(home, "runtime"), exist_ok=True)
     pid = os.getpid()
     rec = {"pid": pid, "mark": process_mark(pid), "port": port, "instance": instance, "version": version,
-           "started": time.time()}  # fmt: skip
+           "started": time.time(), "tmux_socket": tmux_socket, "tmux_tmpdir": tmux_tmpdir}  # fmt: skip
     tmp = record_path(home) + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:

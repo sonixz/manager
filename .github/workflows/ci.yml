@@ -33,7 +33,8 @@ jobs:
           tests/python/test_store_compat.py tests/python/test_boundaries.py tests/python/test_check_public.py
           tests/python/test_make_public.py manager/client.py manager/panel tests/python/test_panel.py
           tests/python/test_panel_command.py manager/engine.py tests/python/test_engine_process.py
-          tests/python/test_programs.py
+          tests/python/test_programs.py tests/python/test_layout.py tests/python/test_tree.py
+          tests/python/test_two_panes.py
       - name: Tests, without the panel's extra (the panel's own tests are skipped)
         env:
           MANAGER_HOST_SAMPLE: "off"

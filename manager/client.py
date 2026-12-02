@@ -104,3 +104,28 @@ class Client:
 
     def archive(self, sid: str) -> dict[str, Any]:
         return dict(self.call("POST", f"/sessions/{quote(sid)}/archive", {}))
+
+    # Loop 003: what the tree of the two-pane panel does to a session or a group
+    def rename(self, sid: str, name: str) -> dict[str, Any]:
+        return dict(self.call("POST", f"/sessions/{quote(sid)}/rename", {"name": name}))
+
+    def move(self, sid: str, group: str, index: int = 1_000_000) -> dict[str, Any]:
+        return dict(self.call("POST", f"/sessions/{quote(sid)}/move", {"group": group, "index": index}))
+
+    def fold(self, group: str, folded: bool) -> dict[str, Any]:
+        return dict(self.call("POST", f"/groups/{quote(group, safe='')}/fold", {"folded": folded}))
+
+    def conversations(self, sid: str) -> list[dict[str, Any]]:
+        return list(self.call("GET", f"/sessions/{quote(sid)}/conversations").get("conversations", []))
+
+    def resume(self, sid: str, conversation: str = "") -> dict[str, Any]:
+        return dict(self.call("POST", f"/sessions/{quote(sid)}/resume", {"conversation": conversation}))
+
+    def fork(self, sid: str, name: str = "") -> dict[str, Any]:
+        return dict(self.call("POST", f"/sessions/{quote(sid)}/fork", {"name": name}))
+
+    def wrap_up(self, sid: str, archive: bool = True) -> dict[str, Any]:
+        return dict(self.call("POST", f"/sessions/{quote(sid)}/wrapup", {"archive": archive}))
+
+    def remove(self, sid: str) -> None:
+        self.call("DELETE", f"/sessions/{quote(sid)}")

@@ -59,7 +59,7 @@ def run_serve(cfg: config.Config) -> int:
     sessions.host_watch = host_history.start(sessions, cfg.home)  # type: ignore[attr-defined]  # read by api.py
     instance = engine.new_instance()
     sessions.instance = instance  # type: ignore[attr-defined]  # answered by GET /health
-    engine.write_record(cfg.home, cfg.port, instance, VERSION)
+    engine.write_record(cfg.home, cfg.port, instance, VERSION, cfg.socket, os.environ.get("TMUX_TMPDIR", ""))
     print(f"manager {VERSION} ready on http://127.0.0.1:{cfg.port} (data: {cfg.home}, tmux socket: {cfg.socket})", flush=True)
     print(f"token: run `manager token` (kept in {cfg.token_path}, 0600)", flush=True)
 
@@ -86,7 +86,7 @@ def run_token(cfg: config.Config) -> int:
         return fail(f"no token yet in {cfg.token_path}: start the engine once (manager serve)", NO_TOKEN)
 
 
-def run_panel(cfg: config.Config) -> int:
+def run_panel(cfg: config.Config, one_screen: bool = False) -> int:
     """The panel, on this data folder's engine on MANAGER_PORT. When nothing answers there, it starts one in the
     background (its own session, its output in runtime/engine.log), which keeps running when the panel quits."""
     if importlib.util.find_spec("textual") is None:
@@ -123,9 +123,17 @@ def run_panel(cfg: config.Config) -> int:
                 f"the engine on port {cfg.port} does not take the token of {cfg.home}: is MANAGER_HOME the engine's?", NO_ENGINE
             )
         return fail(f"no engine answers on 127.0.0.1:{cfg.port}: {e}", NO_ENGINE)
-    from .panel import run
+    from . import panel
 
-    return run(client, cfg.home, said=said)
+    inner = os.environ.get("MANAGER_PANEL_SESSION", "")
+    if inner:  # the tree pane of a panel session (Loop 003)
+        return panel.run_tree(client, cfg.home, inner, os.environ.get("MANAGER_TMUX_SOCKET") or cfg.socket)
+    if one_screen or not sys.stdin.isatty():
+        return panel.run(client, cfg.home, said=said)
+    code, why = panel.two_panes(cfg.home, cfg.port, cfg.socket, said)
+    if why:
+        return fail(why, code)
+    return code
 
 
 def run_status(cfg: config.Config) -> int:
@@ -178,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         "stop it (the sessions keep running); token: print its token; config: print the settings it would use; "
         "doctor: what it needs, found or not",
     )
+    ap.add_argument("--one-screen", action="store_true", help="panel: the one screen of 0.2 instead of the two panes")
     a = ap.parse_args(argv)
     if a.command == "doctor":
         return subprocess.run(["bash", DOCTOR], check=False).returncode
@@ -185,6 +194,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg = config.load()
     except config.ConfigError as e:
         return fail(str(e), CONFIG_ERROR)
+    if a.command == "panel":
+        return run_panel(cfg, a.one_screen)
     commands = {"serve": run_serve, "panel": run_panel, "status": run_status, "stop": run_stop, "token": run_token}
     return {**commands, "config": run_config}[a.command](cfg)
 

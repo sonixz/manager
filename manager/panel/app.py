@@ -105,6 +105,28 @@ def screen_text(app: App) -> str:
     return "\n".join(console.export_text().split("\n")[:height]) + "\n"
 
 
+def kept_theme(home: str) -> str:
+    """The theme chosen the last time (panel.json in the data folder), else the dark one."""
+    try:
+        with open(os.path.join(home, "panel.json"), encoding="utf-8") as f:
+            kept = str(json.load(f).get("theme", ""))
+    except (OSError, ValueError, AttributeError):
+        kept = ""
+    return kept if kept in THEMES else THEMES[0]
+
+
+def keep_theme(home: str, theme: str) -> str:
+    """Keeps the theme for the next opening; says why when it cannot ('' when it was kept)."""
+    if not home:
+        return ""
+    try:
+        with open(os.path.join(home, "panel.json"), "w", encoding="utf-8") as f:
+            json.dump({"theme": theme}, f)
+    except OSError as exc:
+        return f"The theme could not be kept: {exc.strerror}"
+    return ""
+
+
 def run_attach(command: list[str], env: dict[str, str]) -> int:
     """The real terminal: tmux attach, in the terminal the panel gave back."""
     return subprocess.run(command, env=env, check=False).returncode
@@ -833,13 +855,7 @@ class Panel(App):
 
     def on_mount(self) -> None:
         if self._light is None:
-            kept = ""
-            try:
-                with open(self.preferences_path, encoding="utf-8") as f:
-                    kept = str(json.load(f).get("theme", ""))
-            except (OSError, ValueError, AttributeError):
-                pass
-            self.theme = kept if kept in THEMES else THEMES[0]
+            self.theme = kept_theme(self.home) if self.home else THEMES[0]
         else:
             self.theme = THEMES[1] if self._light else THEMES[0]
         self.push_screen(SessionsScreen())
@@ -857,13 +873,9 @@ class Panel(App):
 
     def action_theme(self) -> None:
         self.theme = THEMES[1] if self.theme == THEMES[0] else THEMES[0]
-        if not self.preferences_path:
-            return
-        try:
-            with open(self.preferences_path, "w", encoding="utf-8") as f:
-                json.dump({"theme": self.theme}, f)
-        except OSError as exc:
-            self.notify(f"The theme could not be kept: {exc.strerror}", severity="warning")
+        said = keep_theme(self.home, self.theme)
+        if said:
+            self.notify(said, severity="warning")
 
     def attach(self, command: list[str]) -> None:
         """Steps aside for tmux attach, then comes back: the person detaches with Ctrl+B, D. The command is the engine's
