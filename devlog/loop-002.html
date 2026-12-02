@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 002 · A panel in the terminal, and a real agent · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 002 · 2026-12-02</p>
+<h1>A panel in the terminal, and a real agent</h1>
+<p class="meta">manAIger 0.2.0: the sessions as a tree, one session's screen, attach and back, a dialog to start a
+session; then one real Claude Code session, run by the engine once.</p>
+
+<h2>What started it</h2>
+<p>Loop 001 left an engine without a window: <code>curl</code> to drive it, <code>tmux attach</code> to look. The
+window people know is Agent Manager GD's, with the tree of sessions by group and their state. Its sibling AIrchivist
+has a panel in the terminal, built with Textual; it was the model here, read only.</p>
+<div class="card">
+<p><strong>2026-12-02 · The owner decided</strong>, through the session that pilots the loops (no words of the owner
+are quoted here):</p>
+<ul>
+<li>manAIger 0.1.0 is public, and the work goes on in the public repository itself;</li>
+<li>Loop 002 is a terminal panel, the same idea as Archivist's;</li>
+<li>one real Claude Code session may be run, once, in a trial engine, in an empty folder made for it, with one
+short harmless prompt; its folder-trust question may be answered for that folder only.</li>
+</ul>
+</div>
+
+<h2>One rule above all others, again</h2>
+<p>The panel was built on a machine where Agent Manager GD runs. Every engine, test and terminal of this loop had its
+own port, its own tmux socket and its own data folder, in a clean environment with <code>TMUX</code> unset; the
+live app's engine answered and listed the same sessions before and after, and nothing but <code>tmux ls</code> was
+sent to its socket.</p>
+
+<h2>What was done, in order</h2>
+<div class="wrap"><table>
+<tr><th>Step</th><th>What changed</th></tr>
+<tr><td>Mission</td><td><code>loops/002-mission.md</code>, committed before any code.</td></tr>
+<tr><td>A client</td><td><code>manager/client.py</code>: the local API in the standard library, 127.0.0.1 only;
+it holds the token and never prints it. The package's version is now in one place.</td></tr>
+<tr><td>The panel</td><td><code>manager panel</code>: <code>manager/panel/view.py</code> (the tree and the words, no
+interface library) and <code>app.py</code> (Textual). Textual is the optional extra <code>panel</code>.</td></tr>
+<tr><td>The clock</td><td>Two fixes in the engine, found with the real agent (below).</td></tr>
+<tr><td>Pictures</td><td><code>tools/panel_screenshots.py</code>: the real panel on a real engine, stand-in agents,
+ten pictures.</td></tr>
+<tr><td>A fault</td><td>A fresh clone refused <code>pip install ".[panel]"</code>: the new
+<code>[project.optional-dependencies]</code> table had been put above <code>classifiers</code>, which then
+belonged to it. Fixed; CI now installs the extra the same way, which builds the package.</td></tr>
+<tr><td>Documents</td><td>README, STATUS, BACKLOG, PRODUCT, ARCHITECTURE (a fourth diagram), SECURITY, the notices
+of the panel's libraries, this page and the front page. Version 0.2.0.</td></tr>
+</table></div>
+
+<h2>The panel</h2>
+<figure>
+<div class="shot"><picture>
+<source srcset="img/loop-002-sessions.png" media="(prefers-color-scheme: dark)">
+<img src="img/loop-002-sessions-light.png" width="1238" height="782" alt="The list: a shell, a group Backend with a Claude Code session at work, a shell child under it and a session waiting for approval, a group Docs with a Codex session and a Claude Code session done.">
+</picture></div>
+<figcaption>The list, in the reader's own light or dark. The panel, the engine, the tree and the shells are real;
+« Claude Code » and « Codex » here are stand-ins that print a screen, their states written as their hooks would.
+No model was called for the pictures.</figcaption>
+</figure>
+<p>The list refreshes every two seconds in a worker thread and changes only the cells that changed: the table is
+filled again only when a session comes or goes, and the cursor stays on its session. At 80 columns, name, state and
+tool stay whole; the folder is cut from the left, since its end is what tells one from another.</p>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-002-approval.png" width="1238" height="782" alt="A session that waits for approval: a line says Enter approves and Escape refuses, and the screen shows the question."></div>
+<figcaption>A session that waits for your OK: <code>k</code> sends Enter or Escape, or one of the other keys the
+engine allows.</figcaption>
+</figure>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-002-new.png" width="1238" height="782" alt="The dialog that starts a session: name, tool, folder, level, access, group and parent."></div>
+<figcaption>Start a session. The folder is the one the panel was opened in; a relative one is taken from there. The
+group of the selected row is filled in.</figcaption>
+</figure>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-002-stop.png" width="1238" height="782" alt="A one-line question: stop this session? y stops it, n does not."></div>
+<figcaption>Stop and archive ask once, in one line that says what will happen. <code>n</code> and Escape change
+nothing.</figcaption>
+</figure>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-002-keys-80.png" width="994" height="635" alt="The window of keys at 80 by 24."></div>
+<figcaption>At 80 × 24, <code>?</code> lists every key of the screen.</figcaption>
+</figure>
+
+<h2>Choices made</h2>
+<ul>
+<li><strong>Textual, as an optional extra.</strong> The engine stays standard library only. A test imports the
+engine, the API, the MCP server, the client and the commands and finds no module of Textual or Rich loaded; without
+it, <code>manager panel</code> says how to install it and exits 6.</li>
+<li><strong>The API only.</strong> The panel imports none of the engine's modules and opens no database: it does
+what <code>curl</code> can, with the same token, and the engine keeps every rule.</li>
+<li><strong>A session's screen is text.</strong> The last lines of its terminal, refreshed. For the real terminal,
+<code>a</code> suspends the panel and runs the engine's own <code>tmux attach</code> command, with <code>TMUX</code>
+taken out of that one program's environment, so that it also works from a terminal that is itself inside tmux.</li>
+<li><strong>Typing is apart.</strong> The line field and the dialogs take the keys while they are open; the letters
+typed never fire a key of the screen (a test types <code>s</code>, <code>a</code>, <code>x</code> and <code>r</code>
+into a line).</li>
+<li><strong>The public check stays</strong>, with an empty private-only list now that the working repository is the
+public one; <code>tools/make_public.py</code> is kept as a last look at what a push would publish.</li>
+</ul>
+
+<h2>In a real terminal</h2>
+<p>A fresh clone, installed as the README says, an engine of its own, and the panel in a real terminal of 100 × 30;
+each key sent one at a time. Excerpts, with the temporary folder shortened to <code>&lt;tmp&gt;</code>; the whole
+run is in <a href="https://github.com/sonixz/manager/blob/main/docs/panel-run-loop-002.md">docs/panel-run-loop-002.md</a>.</p>
+<pre><code>$ manager panel        # no engine yet
+manager: no engine has started with the data folder &lt;tmp&gt;/data: start one in another terminal with `python3 -m manager`, with the same MANAGER_PORT and MANAGER_HOME
+exit 7
+
+$ python3 -m manager panel        # the system's Python, without the extra
+manager: the panel needs Textual, an optional extra: pip install "manager[panel]"
+exit 6
+
+$ cd ~/code &amp;&amp; manager panel
+(the list was on screen 0.46 s after the command)
+
+--- n, a name, Enter
+  Session                     State        Tool         Folder
+  First                       ○ idle       Shell        ~/code
+
+--- a, then from another terminal:
+$ tmux -L manager-run3 ls
+am_68705d52: 1 windows (created Wed Dec  2 11:22:00 2026) (attached)
+
+--- Ctrl+B, D: back in the panel, on the same session
+  First  ○ idle  Shell · ~/code · tmux am_68705d52
+ ? Keys  esc Back  t Type a line  k Send a key  a Attach  s Stop  r Restart  x Archive  ^t Theme</code></pre>
+
+<h2>A real Claude Code session</h2>
+<p>A trial engine of its own, a shell named « Stranger » that the agent must not write to, and one Claude Code
+session at the level <code>ask</code>, so that each of its tool calls waited for an answer, read on its screen and
+given through the engine's keys route. Its one message asked it to list the sessions, start a shell child, write
+<code>echo hello-from-child</code> to it, then try to write to the Stranger and quote the answer.</p>
+<div class="wrap"><table>
+<tr><th>Checked</th><th>Seen</th></tr>
+<tr><td>The state follows</td><td>working; approval at each of its four tool calls (from Claude Code's own hook);
+done at the end</td></tr>
+<tr><td>It sees the MCP server <code>manager</code></td><td>four calls, each shown as <code>manager — …</code></td></tr>
+<tr><td>Starts a shell child and writes to it</td><td>« Child », its parent the agent; <code>hello-from-child</code>
+printed in it</td></tr>
+<tr><td>Refused on a stranger</td><td>by the engine, with the message only a session's own token gets:
+<code>you may only write to sessions you started (start_session)</code></td></tr>
+<tr><td>What it cost</td><td>253 346 tokens by the usage route, from Claude Code's own log: 593 written out, the
+rest mostly its starting context read from the cache</td></tr>
+</table></div>
+<p>Its folder was still empty at the end; the agent, its child and the Stranger were stopped, then the trial engine.
+The whole account is in <a href="https://github.com/sonixz/manager/blob/main/docs/real-agent-loop-002.md">docs/real-agent-loop-002.md</a>.
+Codex was not tried.</p>
+
+<h2>The clock steps</h2>
+<p>While the real agent worked, the engine said six times, for a moment, that it was « idle, stopped
+(interrupted?) ». The reader's own log showed why: its times went back and forth. Measured on this machine, under
+WSL, the wall clock moved by up to 36 seconds against the monotonic clock, 115 times in 200 readings over 20
+seconds. The engine compared the time of the agent's last hook with the wall clock.</p>
+<ul>
+<li>The age of the last hook is now read on the monotonic clock, which the hook already wrote.</li>
+<li>A session's conversations are ordered by when they were last seen: a step back made the older one look newer.
+<code>last_seen</code> now never goes back. That was the cause of one of the unsteady tests of Loop 001.</li>
+<li>The real-history test stamped its readings at « now » and then asked for the last minute up to « now »: a step
+back left them in the future. Its readings are now stamped a minute back, and it asks for ten.</li>
+</ul>
+<p>Each new test fails without its fix. The third unsteady test (<code>test_cli</code>, the engine answers
+<code>/health</code>) passed twelve times in a row alone; its cause is not known.</p>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th class="num">Count</th></tr>
+<tr><td>At the end of Loop 001</td><td class="num">100</td></tr>
+<tr><td>The panel, driven by Textual's pilot against a real engine: the tree at 80 columns, a refresh, a line and a
+key, stop and archive, attach, a session started with every field, n-name-Enter, a refusal, the theme, an engine
+that stops answering</td><td class="num">10</td></tr>
+<tr><td>The command without Textual and without an engine, no interface library in the engine, the tree's rows, the
+words, the folders, the figures</td><td class="num">9</td></tr>
+<tr><td>The engine and the clock</td><td class="num">2</td></tr>
+<tr><td><strong>Total, offline</strong>, passing on Python 3.12 and 3.13, with the panel's extra and without it (then
+the panel's ten are skipped)</td><td class="num"><strong>121</strong></td></tr>
+</table></div>
+
+<h2>What is left, and what was not tried</h2>
+<ul>
+<li>The panel shows text, without the terminal's colours; attach is the real terminal.</li>
+<li>Groups cannot be edited and sessions not moved from the panel; resume, fork, wrap-up and review are API only.</li>
+<li>Before its first hook, an agent waiting on its folder-trust question shows « working »; after its turn was done,
+the real session went back to « working » once, when Claude Code showed a notice of its own. Not explained yet.</li>
+<li>No real Codex session; whether it hands its session's token to its MCP servers is still unknown.</li>
+<li>CI has not run on this loop's commits yet: the panel's tests on Python 3.10 and 3.11 come with it.</li>
+<li>A program in a session runs as you and can still read the engine's token file
+(<a href="https://github.com/sonixz/manager/blob/main/SECURITY.md">SECURITY.md</a>).</li>
+<li>macOS and native Windows were not tried.</li>
+</ul>
+
+<h2>Next</h2>
+<p>Not decided yet: the owner chooses. The <a href="https://github.com/sonixz/manager/blob/main/BACKLOG.md">backlog</a>
+lists what is left, in order.</p>
+</main>
+</body>
+</html>

@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <meta property="og:title" content="manAIger">
 <meta property="og:description" content="Coding-agent sessions in a tmux server of their own, a local API, and an MCP server through which an agent starts and steers agents of its own. Open source, local.">
-<meta name="description" content="manAIger (manager) is an open-source engine that runs Claude Code, Codex and shell sessions in a private tmux server on your machine, with a local API and an MCP server through which an agent can start and steer its own child sessions.">
+<meta name="description" content="manAIger (manager) is an open-source engine that runs Claude Code, Codex and shell sessions in a private tmux server on your machine, with a local API and an MCP server through which an agent can start and steer its own child sessions, and a panel in the terminal.">
 <style>
   :root {
     --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff;
@@ -62,6 +62,13 @@
   pre.term { background: var(--term); color: var(--term-ink); border-radius: 10px; padding: 18px; margin: 0; overflow-x: auto; font-size: 0.86rem; line-height: 1.55; border: 1px solid var(--line); }
   pre.term .p { color: var(--term-key); }
   pre.term .d { color: var(--term-dim); }
+  .shot { margin: 28px 0 0; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: var(--term); }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 0; }
+  figcaption { color: var(--soft); font-size: 0.92rem; margin-top: 8px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 26px 20px; margin-top: 28px; }
+  .gallery .shot { margin-top: 0; }
   .note { color: var(--soft); font-size: 0.92rem; margin-top: 10px; max-width: 46em; }
 
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
@@ -91,6 +98,7 @@
     <a class="mark" href="#top" aria-label="manAIger">man<span class="ai">AI</span>ger</a>
     <nav aria-label="Sections">
       <a href="#how">How it works</a>
+      <a href="#panel">The panel</a>
       <a href="#start">Start</a>
       <a href="devlog/index.html">Devlog</a>
       <a href="https://github.com/sonixz/manager">GitHub</a>
@@ -101,7 +109,7 @@
 <main id="top">
 
 <div class="wrap hero">
-  <p class="eyebrow">Open source · local · first version</p>
+  <p class="eyebrow">Open source · local · version 0.2.0</p>
   <h1>Your coding agents, in a tmux server of their own.</h1>
   <p class="lede">manAIger runs Claude Code, Codex and shell sessions on your machine, keeps them alive when you close
   the terminal, tells you which one works, waits or is done, and lets an agent hand work to agents of its own,
@@ -113,9 +121,9 @@
   <ul class="facts" aria-label="Where the project stands">
     <li>Local only</li>
     <li>Linux and WSL</li>
-    <li>No window yet</li>
-    <li>Python standard library only</li>
-    <li>100 tests, offline</li>
+    <li>A panel in the terminal</li>
+    <li>Engine: Python standard library only</li>
+    <li>121 tests, offline</li>
     <li>MIT</li>
   </ul>
 </div>
@@ -123,8 +131,9 @@
 <section id="how">
   <div class="wrap">
     <h2>An engine, a tmux server, and a door for agents</h2>
-    <p class="sub">It is the engine of a desktop app, Agent Manager GD, given a repository of its own. There is no
-    window in this version: you talk to it over HTTP and look at a session with <code>tmux attach</code>.</p>
+    <p class="sub">It is the engine of a desktop app, Agent Manager GD, given a repository of its own. Its window is
+    a panel in the terminal; scripts and other clients talk to it over HTTP, and the real terminal of a session is
+    always one <code>tmux attach</code> away.</p>
     <ol class="steps">
       <li>
         <h3>Sessions that stay</h3>
@@ -147,6 +156,37 @@
         its own children only, and never presses keys or approves for anyone.</p>
       </li>
     </ol>
+  </div>
+</section>
+
+<section id="panel">
+  <div class="wrap">
+    <h2>The panel</h2>
+    <p class="sub"><code>manager panel</code> shows the sessions as a tree, by group, each child under its parent,
+    with its state, tool and folder. Enter opens a session's screen; <code>t</code> types a line into it,
+    <code>k</code> sends a key (Enter approves, Escape refuses), <code>a</code> attaches and Ctrl+B, D comes back,
+    <code>n</code> starts a session. It is an optional extra: the engine does not need it.</p>
+    <figure>
+      <div class="shot"><picture>
+        <source srcset="devlog/img/loop-002-sessions.png" media="(prefers-color-scheme: dark)">
+        <img src="devlog/img/loop-002-sessions-light.png" width="1238" height="782"
+          alt="The panel's list: a shell, a group Backend with a Claude Code session at work, a shell child under it and a session waiting for approval, a group Docs with a Codex session and a Claude Code session done.">
+      </picture></div>
+      <figcaption>The list at 100 × 30. The panel, the engine and the shells are real; « Claude Code » and « Codex »
+      here are stand-ins that print a screen, their states written as their hooks would.</figcaption>
+    </figure>
+    <div class="gallery">
+      <figure>
+        <div class="shot"><img loading="lazy" src="devlog/img/loop-002-session.png" width="1238" height="782"
+          alt="One session's screen: a shell that listed the files of a folder and counted their lines."></div>
+        <figcaption>One session: its last lines, refreshed, and the keys for it.</figcaption>
+      </figure>
+      <figure>
+        <div class="shot"><img loading="lazy" src="devlog/img/loop-002-new.png" width="1238" height="782"
+          alt="The dialog that starts a session: name, tool, folder, level, access, group and parent."></div>
+        <figcaption>Start a session: n, a name, Enter; the rest has defaults.</figcaption>
+      </figure>
+    </div>
   </div>
 </section>
 
@@ -199,12 +239,13 @@
         <ul>
           <li><strong>It is local only.</strong> It listens on 127.0.0.1 and refuses anything else. It is not
           hardened for a network: do not put it behind a proxy.</li>
-          <li>It has <strong>no window</strong>: no panel, no web page. A terminal panel is the next step.</li>
+          <li>The panel shows a session's last lines <strong>as text</strong>, without colours; for the real
+          terminal it hands over to <code>tmux attach</code>. No web page.</li>
           <li>It runs on <strong>Linux and WSL</strong>; macOS and native Windows were not tried.</li>
           <li>A program in a session runs as you and could still read the engine's token file; Claude Code sessions
           get deny rules on it, Codex and shells do not.</li>
-          <li>It was tested with stand-ins for the agents; no real Claude Code or Codex session was started by this
-          version in its tests.</li>
+          <li>Its tests use stand-ins for the agents. <strong>One real Claude Code session</strong> was run, once:
+          it listed, started a shell child, wrote to it, and was refused on a stranger. No real Codex session yet.</li>
         </ul>
       </div>
     </div>
@@ -214,15 +255,17 @@
 <section id="start">
   <div class="wrap">
     <h2>Start it</h2>
-    <p class="sub">You need Linux or WSL, Python 3.10 or newer, tmux and git. Nothing to install: the package runs
-    from the checkout, with the standard library only.</p>
+    <p class="sub">You need Linux or WSL, Python 3.10 or newer, tmux and git. Nothing to install for the engine: it
+    runs from the checkout, with the standard library only. The panel needs one library, installed with the extra.</p>
 <pre class="term"><span class="p">$</span> git clone https://github.com/sonixz/manager.git &amp;&amp; cd manager
 <span class="p">$</span> python3 -m manager             <span class="d"># the engine on 127.0.0.1:8730; Ctrl+C stops it</span>
 <span class="d"># in a second terminal, in the same folder:</span>
 <span class="p">$</span> python3 -m manager token       <span class="d"># the engine's token</span>
-<span class="p">$</span> curl -s -H "Authorization: Bearer $(python3 -m manager token)" http://127.0.0.1:8730/sessions</pre>
-    <p class="note">Then start a session with <code>POST /sessions</code> and look at it with
-    <code>tmux -L manaiger attach -t am_&lt;id&gt;</code>. If Agent Manager GD runs on the same machine, read
+<span class="p">$</span> python3 -m venv .venv &amp;&amp; .venv/bin/pip install ".[panel]"
+<span class="p">$</span> .venv/bin/manager panel        <span class="d"># the panel, on the running engine</span></pre>
+    <p class="note">In the panel, <code>n</code> starts a session and <code>?</code> lists every key. Without the
+    panel, <code>POST /sessions</code> starts one and <code>tmux -L manaiger attach -t am_&lt;id&gt;</code> shows it.
+    If Agent Manager GD runs on the same machine, read
     <a href="https://github.com/sonixz/manager#beside-agent-manager-gd">the README's section about it</a> first:
     manAIger refuses that app's port, socket and folder, and you should never stop that app's tmux server.</p>
   </div>
@@ -236,7 +279,7 @@
     <ul class="where">
       <li><a href="https://github.com/sonixz/manager#readme"><strong>README</strong><span>Start, the commands, the settings, the API in short.</span></a></li>
       <li><a href="https://github.com/sonixz/manager/blob/main/STATUS.md"><strong>Status</strong><span>What is verified, and how; what is not.</span></a></li>
-      <li><a href="https://github.com/sonixz/manager/blob/main/ARCHITECTURE.md"><strong>Architecture</strong><span>The parts, three diagrams, the trade-offs.</span></a></li>
+      <li><a href="https://github.com/sonixz/manager/blob/main/ARCHITECTURE.md"><strong>Architecture</strong><span>The parts, four diagrams, the trade-offs.</span></a></li>
       <li><a href="devlog/index.html"><strong>Devlog</strong><span>One page per loop: what was decided, built and tried.</span></a></li>
       <li><a href="https://github.com/sonixz/manager/blob/main/SECURITY.md"><strong>Security</strong><span>Why it is local only, the tokens, how to report a fault.</span></a></li>
       <li><a href="https://sonixz.github.io/archivist/"><strong>AIrchivist</strong><span>Its sibling: one memory for your agents, extracted the same way.</span></a></li>
