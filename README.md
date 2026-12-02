@@ -10,11 +10,12 @@ agent start and steer agents of its own,** and a panel in the terminal to see an
 [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md)
 
 manAIger is the engine of Agent Manager GD, a desktop app, extracted into a repository of its own. It is young:
-version 0.2.0. Its window is **a panel in the terminal**, `manager panel`: the sessions as a tree, their state, one
-session's screen, a line or a key sent to it, attach, and a dialog to start a session. Everything else goes through
-its HTTP API, with `curl` or your own client.
+version 0.2.1. Its window is **a panel in the terminal**, `manager panel`: the sessions as a tree, their state, one
+session's screen, a line or a key sent to it, attach, and a dialog to start a session. One command is enough: when no
+engine runs, the panel starts one in the background. Everything else goes through its HTTP API, with `curl` or your
+own client.
 
-![The panel: sessions in two groups, with their state, tool and folder](devlog/img/loop-002-sessions.png)
+![The panel: sessions in two groups, with their state, tool and folder](devlog/img/loop-002a-sessions.png)
 
 ## Does it work today?
 
@@ -24,14 +25,16 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   records in SQLite; their state from the agents' own hooks; a local HTTP API for everything done to a session; an
   MCP server with seven tools, through which an agent starts children and writes to them; a token per session,
   checked by the engine; the panel in the terminal.
-- **How it was checked:** 121 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
+- **How it was checked:** 132 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
-  ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)); one real Claude Code session that listed the
-  sessions, started a shell child and wrote to it, and was refused by the engine on a session not its own
-  ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)).
-- **What was not tried:** a real Codex session; the panel's tests on Python 3.10 and 3.11 (CI runs them); macOS and
-  native Windows.
+  ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
+  ([docs/run-loop-002a.md](docs/run-loop-002a.md)); one real Claude Code session that listed the sessions, started a
+  shell child and wrote to it, and was refused by the engine on a session not its own
+  ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)). The engine and the panel also started on Python 3.14
+  on another machine; the tests run on 3.14 in CI only.
+- **What was not tried:** a real Codex session; the tests on Python 3.10, 3.11 and 3.14 on a machine of ours (CI runs
+  them); macOS and native Windows.
 - **What it is not:** safe on a network (below), or a terminal emulator: the panel shows a session's last lines as
   text, and `a` hands you the real terminal with tmux.
 
@@ -41,24 +44,54 @@ The engine binds 127.0.0.1 and refuses any other address. It speaks plain HTTP, 
 has no limit on attempts. Do not put it behind a proxy or a tunnel. [SECURITY.md](SECURITY.md) lists what is known
 to be weak.
 
+## First steps on a fresh machine
+
+You need Linux or WSL (Ubuntu here), Python 3.10 or newer with its `venv` module, tmux and git.
+
+- **Under WSL, work in the Linux home** (`~`, for example `~/code`), not on the Windows disk (`/mnt/c`): there,
+  git cannot change a file's mode unless the disk is mounted with the `metadata` option, and the clone fails.
+- **The system's packages**, once:
+
+  ```sh
+  sudo apt update
+  sudo apt install python3-venv tmux git
+  ```
+
+- **The agents are optional.** A shell session needs nothing more. For Claude Code, install it and **log in once in a
+  plain terminal** (run `claude`, follow its login, quit) before you start it from the panel: its first run asks
+  questions and opens a login that are easier to answer in a terminal of your own.
+
+  ```sh
+  curl -fsSL https://claude.ai/install.sh | bash      # puts claude in ~/.local/bin
+  claude                                               # once, by hand: log in, then quit
+  ```
+
+  For Codex, install it as its own instructions say, and run `codex` once by hand the same way. manAIger never
+  installs a tool and never logs in for you; when a tool is missing, the panel says so and the engine refuses to start
+  it, with the line above.
+
 ## Quick start
 
-You need Linux or WSL, Python 3.10 or newer, tmux and git.
-
 ```sh
-git clone https://github.com/sonixz/manager.git && cd manager
-python3 -m manager            # the engine on 127.0.0.1:8730; Ctrl+C stops it, the sessions keep running in tmux
+cd ~ && git clone https://github.com/sonixz/manager.git && cd manager
+python3 -m venv .venv && .venv/bin/pip install ".[panel]"
+.venv/bin/manager panel
 ```
 
-In a second terminal, in the same folder:
+That is all: when no engine answers, `manager panel` starts one in the background (127.0.0.1:8730, its output in
+`~/.local/share/manaiger/runtime/engine.log`) and says so. Quitting the panel (`q`) leaves the engine and every
+session running; `manager status` says whether it runs, and `manager stop` stops it (the sessions still keep running
+in tmux, and the next start finds them). `python3 -m manager` alone still runs the engine in the foreground, in a
+terminal of its own, if you prefer to watch it.
+
+### Without the panel
+
+The engine needs no library: `python3 -m manager` from the checkout, then its API with `curl`:
 
 ```sh
 python3 -m manager token      # the engine's token, made at its first start
 curl -s -H "Authorization: Bearer $(python3 -m manager token)" http://127.0.0.1:8730/sessions
 ```
-
-Nothing to edit and nothing to install: the engine runs from the checkout. For a `manager` command instead of
-`python3 -m manager`, install it in a virtual environment or with pipx: `pip install .`
 
 ## The panel
 
@@ -66,7 +99,7 @@ The panel needs one library, Textual, installed with the extra « panel »; the 
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install ".[panel]"
-.venv/bin/manager panel       # in a second terminal, with the engine running (same MANAGER_PORT and MANAGER_HOME)
+.venv/bin/manager panel       # starts an engine in the background when none answers on MANAGER_PORT
 ```
 
 | Key | On the list | In a session |
@@ -74,16 +107,25 @@ python3 -m venv .venv && .venv/bin/pip install ".[panel]"
 | `?` | every key of the screen | the same |
 | Enter | open the session | |
 | `n` | start a session: name, tool, folder (a relative one is taken from where the panel is), level, access, group, parent | |
-| `t` | | type a line; Enter sends it |
-| `k` | | send one key the engine allows (Enter approves, Escape refuses, arrows, Tab, y, n, 1 to 3) |
+| ↑ ↓ ← →, Enter, Tab, Shift+Tab, `1` `2` `3` | move, open | **passed straight to the session**: an agent's menu or question is answered without attaching |
+| `t` | | type a line; Enter sends it (while the line is open, keys are the line's) |
+| `k` | | send one key the engine allows, Escape among them (Escape alone goes back) |
 | `a` | attach | attach: the panel steps aside for `tmux attach`; Ctrl+B, D comes back |
 | `s`, `r`, `x` | stop, restart, archive (stop and archive ask once) | the same |
 | Escape | | back |
 | Ctrl+T | light or dark (kept in the data folder, `panel.json`) | the same |
 | `q` | quit | |
 
+A session's screen in the panel is **a view** of its terminal's last lines, said under it: you cannot click or
+select there. The keys above reach the session through the engine's keys route (only keys the engine allows);
+anything else, such as typing into a full-screen program or selecting text, is done in the real terminal: `a`.
+
+The new-session dialog marks a tool whose program the engine cannot find (« not installed ») and says how to get it;
+the engine refuses to start it, with the same sentence, so no session is ever made dead. A session whose program has
+ended shows « ended » with its exit status (« ended 127 »: its program was not found).
+
 The panel talks to the engine over its local API only, with the engine's token, which it never shows. Without the
-library it says how to install it (exit 6); without an engine, how to start one (exit 7). The figures at the top
+library it says how to install it (exit 6); when it cannot reach or start an engine, why (exit 7). The figures at the top
 (memory, processor, what the sessions weigh, tokens today) come from the engine's own routes; tokens are counted by
 UTC day, from the agents' own logs.
 
@@ -124,13 +166,23 @@ secrets, an orchestrator, voice. They stay in Agent Manager GD; some may come ba
 | Command | What it does |
 |---|---|
 | `python3 -m manager` or `manager serve` | start the engine (foreground; Ctrl+C stops it) |
-| `manager panel` | the panel in the terminal, on the running engine (needs the extra « panel ») |
+| `manager panel` | the panel in the terminal (needs the extra « panel »); starts the engine in the background when none answers |
+| `manager status` | whether this data folder's engine runs on `MANAGER_PORT`: its pid, version and log |
+| `manager stop` | stop that engine, by its pid; the sessions keep running in tmux |
 | `manager token` | print the engine's token |
 | `manager config` | print the settings it would use, without starting |
 | `manager doctor` | what it needs (python3, tmux, git, claude, codex), found or not; read only |
 
 A wrong setting, a missing tmux or a busy port stops the start with one line that names the cause (exit codes: 4
-setting, 2 tmux, 3 port, 5 no token yet; for the panel, 6 no Textual, 7 no engine).
+setting, 2 tmux, 3 port, 5 no token yet; for the panel, 6 no Textual, 7 no engine; for status, 7 not running; for
+status and stop, 8 the port is answered by something that is not this data folder's engine, which stop never
+signals).
+
+**What a session runs, and with which PATH.** The engine looks a tool's program up each time it starts a session, on
+its own PATH, then in `~/.local/bin` (where Claude Code's installer puts it, and which a fresh login adds to the PATH
+only if it already existed). A session gets that same PATH. So a tool installed while the engine runs is found at
+the next start, without a restart, if it lands in a folder of that PATH or in `~/.local/bin`; anywhere else, stop the
+engine (`manager stop`) and start it again from a shell that finds the tool.
 
 ## Configuration
 
@@ -163,12 +215,14 @@ python3 -m manager
 tmux -L manager-try ls                    # every tmux command names its socket
 ```
 
-To stop: Ctrl+C, then `tmux -L manager-try kill-server` (its own socket, never `agmgd`).
+`manager panel` with the same three variables works the same way (it starts its engine on `MANAGER_PORT`).
+To stop: Ctrl+C (or `manager stop` for an engine the panel started), then `tmux -L manager-try kill-server` (its own
+socket, never `agmgd`).
 
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 121 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 132 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 
@@ -183,7 +237,7 @@ pictures of the panel are made by `tools/panel_screenshots.py`.
 [BACKLOG.md](BACKLOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
 [LOOP.md](LOOP.md) (the way of working, in loops) · [devlog/](devlog/index.html) (one page per loop) ·
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · runs: [the panel in a real
-terminal](docs/panel-run-loop-002.md), [a real Claude Code session](docs/real-agent-loop-002.md)
+terminal](docs/panel-run-loop-002.md), [one terminal](docs/run-loop-002a.md), [a real Claude Code session](docs/real-agent-loop-002.md)
 
 manAIger has a sibling: [AIrchivist](https://github.com/sonixz/archivist), the knowledge engine of Second Brain GD,
 extracted the same way.

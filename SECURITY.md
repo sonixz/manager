@@ -25,6 +25,13 @@ Publishing this source exposes no engine: a clone listens on 127.0.0.1 of the ma
   127.0.0.1 only. It never shows the token: not on a screen, not in a notification (its tests search every screen
   they see, and the pictures are searched before they are written). Attach runs the engine's own `tmux attach`
   command, on the engine's own socket.
+- **The engine the panel starts** (since 0.2.1) is the same program as `python3 -m manager`, with the same
+  environment as the panel and the same settings: 127.0.0.1 only, the same token file. It runs in a session of its
+  own, so it outlives the panel and its terminal, until `manager stop`. Its output goes to `<home>/runtime/engine.log`
+  (0600), which holds what the engine prints, never its token. It writes `<home>/runtime/engine.json` (0600): its
+  pid, the start mark of that process, its port and a random instance id, which `GET /health` also answers (the id
+  tells one engine from another; it gives no right). `manager stop` signals only a pid whose start mark and instance
+  id both match, and never a process found by its name.
 
 ## What is known to be weak
 

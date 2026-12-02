@@ -14,7 +14,8 @@ optional extra « panel ». Work happens in loops ([LOOP.md](LOOP.md)).
 ```sh
 python3 -m manager                                  # start (env: MANAGER_PORT, MANAGER_TMUX_SOCKET, MANAGER_HOME)
 python3 -m manager token | config | doctor
-python3 -m manager panel                            # the panel, on a running engine (needs the extra)
+python3 -m manager panel                            # the panel (needs the extra); starts an engine if none answers
+python3 -m manager status | stop                    # this data folder's engine on MANAGER_PORT; stop is by its pid
 pip install .                                       # optional: the `manager` command; ".[panel]" adds Textual
 python3 -m unittest discover -s tests/python -t .   # tests (tmux and git needed for most; the panel's need Textual)
 ruff check .   &&   mypy                            # lint, type check (dev tools: uvx ruff, uvx mypy)
@@ -34,6 +35,8 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
   type-checked.
 - Only `manager/panel/app.py` imports Textual (`tests/python/test_panel_command.py`); the panel talks to the engine
   through `manager/client.py`, never by importing the engine's modules.
+- Engines that tests start are stopped by their own pid (`manager.engine.terminate`, with the start mark), never by
+  a name; a test that runs `manager panel` replaces the panel itself (see `tests/python/test_engine_process.py`).
 - Time between two events: the monotonic clock. Under WSL the wall clock steps back and forth by tens of seconds.
 - `store.py` must keep opening a database made by Agent Manager GD (`tests/python/test_store_compat.py`).
 - New settings go in `manager/config.py` (`VARIABLES`), `.env.example` and the README together.

@@ -54,7 +54,7 @@ reviewed: 2026-12-02.
 
 ```mermaid
 flowchart TB
-  Main["__main__.py<br/>serve · panel · token · config · doctor"]
+  Main["__main__.py<br/>serve · panel · status · stop · token · config · doctor"]
   Config["config.py<br/>MANAGER_* variables, checked"]
   API["api.py<br/>routes, who may call them"]
   Sessions["sessions.py<br/>launch, levels, access, state,<br/>send, keys, resume, fork, wrap-up"]
@@ -65,6 +65,7 @@ flowchart TB
   MCP["mcp_agents.py<br/>seven session tools"]
   Extra["review.py · usage.py ·<br/>host.py · host_history.py"]
   Client["client.py<br/>the API over HTTP"]
+  Engine["engine.py<br/>record, status, start, stop"]
   Panel["panel/<br/>app.py (Textual) · view.py"]
 
   Main --> Config
@@ -77,6 +78,7 @@ flowchart TB
   API --> Extra
   MCP -- "HTTP" --> API
   Main -. "panel" .-> Panel --> Client -- "HTTP" --> API
+  Main --> Engine
 ```
 
 | Part | Role | Where it keeps things |
@@ -90,6 +92,7 @@ flowchart TB
 | `hook.py` | called by the agent CLIs; writes the last event of a session; standalone, always exits 0 | `state/<id>.json` |
 | `mcp_agents.py` | the MCP server agents get (stdio, protocol 2025-06-18, server name `manager`) | nothing; reads `MANAGER_SESSION_TOKEN` |
 | `review.py`, `usage.py`, `host.py`, `host_history.py` | diffs and review comments; tokens from the agents' own logs; memory and processor from `/proc` | `data/host_history.sqlite3` |
+| `engine.py` | the engine as a process: the record it writes when it listens, telling it is this data folder's engine (pid alive with the same start mark, `/health` with the same instance id), a start in the background for the panel, a stop by that pid | `runtime/engine.json`, `runtime/engine.log` (both 0600) |
 | `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
 | `panel/view.py` | what the panel shows, as plain data: the tree's rows, the words of each state, a folder that fits | nothing |
 | `panel/app.py` | the panel (Textual): the list, one session, the dialogs; every call in a worker thread; attach by suspending itself | `panel.json` in the data folder (the theme) |
@@ -128,8 +131,8 @@ back any ended session, in the caller's own name.
 
 ## The panel
 
-**Diagram: the panel reads on a timer, acts in workers, and steps aside to attach.** Scope: `manager panel`, Loop
-002. Last reviewed: 2026-12-02.
+**Diagram: the panel starts an engine if needed, reads on a timer, passes keys, and steps aside to attach.** Scope:
+`manager panel`, Loops 002 and 002a. Last reviewed: 2026-12-02.
 
 ```mermaid
 sequenceDiagram
@@ -137,11 +140,19 @@ sequenceDiagram
   participant U as Panel (Textual)
   participant E as Engine API
   participant T as tmux server
+  P->>U: manager panel
+  opt nothing answers on MANAGER_PORT
+    U->>E: python -m manager serve, in a session of its own, output in engine.log
+    E-->>U: GET /health answers the instance id of its record
+  end
   loop every 2 seconds, in a worker
     U->>E: GET /tree (and /host every 10 s, /usage every minute)
     E-->>U: groups, sessions, states
     U->>U: change only the cells that changed
   end
+  P->>U: an arrow, Enter, Tab or 1 to 3 on a session's screen
+  U->>E: POST /sessions/id/keys, only keys the engine allows
+  E->>T: send-keys to am_id
   P->>U: a on a session
   U->>E: GET /sessions/id/attach
   E-->>U: tmux -L socket -f conf attach-session -t am_id
@@ -181,6 +192,13 @@ dialogs (new session, keys, confirm), which are screens of their own, so that ty
   against the monotonic clock. Since Loop 002 the age of an agent's last hook is read on the monotonic clock (the
   hook writes both), and a session's conversations keep their order (`last_seen` never goes back). The host history
   still stamps its readings with the wall clock.
+- **The program a session runs is looked up at each start** (Loop 002a): on the engine's PATH, then in
+  `~/.local/bin`; a session whose program is not found is refused before anything is made. tmux gives a new pane the
+  PATH of the tmux client that asks (not the session's `-e PATH`), so the engine calls tmux with the session's PATH.
+  `remain-on-exit` is set in the same call that makes a session: a program that ended at once took down a server
+  that had no other session.
+- **One terminal.** `manager panel` starts the engine in the background when none answers (a session of its own:
+  it outlives the panel); a stop is by pid, after the record and `/health` agree, never by name.
 - **Standard library only** for the engine; tmux is the one program required; git for review and worktrees. The
   panel's library is the optional extra.
 - **Carried code is not type-checked yet** (`mypy` covers `config.py`, `tokens.py`, `client.py`, `__main__.py`,

@@ -109,7 +109,7 @@
 <main id="top">
 
 <div class="wrap hero">
-  <p class="eyebrow">Open source · local · version 0.2.0</p>
+  <p class="eyebrow">Open source · local · version 0.2.1</p>
   <h1>Your coding agents, in a tmux server of their own.</h1>
   <p class="lede">manAIger runs Claude Code, Codex and shell sessions on your machine, keeps them alive when you close
   the terminal, tells you which one works, waits or is done, and lets an agent hand work to agents of its own,
@@ -123,7 +123,7 @@
     <li>Linux and WSL</li>
     <li>A panel in the terminal</li>
     <li>Engine: Python standard library only</li>
-    <li>121 tests, offline</li>
+    <li>132 tests, offline</li>
     <li>MIT</li>
   </ul>
 </div>
@@ -162,14 +162,15 @@
 <section id="panel">
   <div class="wrap">
     <h2>The panel</h2>
-    <p class="sub"><code>manager panel</code> shows the sessions as a tree, by group, each child under its parent,
-    with its state, tool and folder. Enter opens a session's screen; <code>t</code> types a line into it,
-    <code>k</code> sends a key (Enter approves, Escape refuses), <code>a</code> attaches and Ctrl+B, D comes back,
-    <code>n</code> starts a session. It is an optional extra: the engine does not need it.</p>
+    <p class="sub"><code>manager panel</code> is the one command: it starts the engine in the background when none
+    runs, and shows the sessions as a tree, by group, each child under its parent, with its state, tool and folder.
+    Enter opens a session's screen, a view of its last lines: the arrows, Enter, Tab and 1 to 3 go straight to it, so
+    an agent's menu is answered there; <code>t</code> types a line, <code>a</code> attaches the real terminal and
+    Ctrl+B, D comes back, <code>n</code> starts a session. It is an optional extra: the engine does not need it.</p>
     <figure>
       <div class="shot"><picture>
-        <source srcset="devlog/img/loop-002-sessions.png" media="(prefers-color-scheme: dark)">
-        <img src="devlog/img/loop-002-sessions-light.png" width="1238" height="782"
+        <source srcset="devlog/img/loop-002a-sessions.png" media="(prefers-color-scheme: dark)">
+        <img src="devlog/img/loop-002a-sessions-light.png" width="1238" height="782"
           alt="The panel's list: a shell, a group Backend with a Claude Code session at work, a shell child under it and a session waiting for approval, a group Docs with a Codex session and a Claude Code session done.">
       </picture></div>
       <figcaption>The list at 100 × 30. The panel, the engine and the shells are real; « Claude Code » and « Codex »
@@ -177,14 +178,14 @@
     </figure>
     <div class="gallery">
       <figure>
-        <div class="shot"><img loading="lazy" src="devlog/img/loop-002-session.png" width="1238" height="782"
-          alt="One session's screen: a shell that listed the files of a folder and counted their lines."></div>
-        <figcaption>One session: its last lines, refreshed, and the keys for it.</figcaption>
+        <div class="shot"><img loading="lazy" src="devlog/img/loop-002a-approval.png" width="1238" height="782"
+          alt="A session that waits for approval; under its screen, a line says it is a view, that a attaches and which keys are passed to it."></div>
+        <figcaption>One session: its last lines, and under them what is passed to it and how to attach.</figcaption>
       </figure>
       <figure>
-        <div class="shot"><img loading="lazy" src="devlog/img/loop-002-new.png" width="1238" height="782"
-          alt="The dialog that starts a session: name, tool, folder, level, access, group and parent."></div>
-        <figcaption>Start a session: n, a name, Enter; the rest has defaults.</figcaption>
+        <div class="shot"><img loading="lazy" src="devlog/img/loop-002a-missing-tool.png" width="1238" height="782"
+          alt="The dialog that starts a session, with Codex chosen and marked not installed, and how to get it."></div>
+        <figcaption>Start a session: n, a name, Enter. A tool that is not installed is marked, with how to get it.</figcaption>
       </figure>
     </div>
   </div>
@@ -232,6 +233,8 @@
           their own session's token.</li>
           <li>Read <strong>token usage</strong> from the tools' own logs, and memory and processor from
           <code>/proc</code>.</li>
+          <li>Say <strong>what is missing</strong>: a tool that is not installed is refused before any session is
+          made, with how to get it; a program that has ended shows its exit status.</li>
         </ul>
       </div>
       <div class="panel not">
@@ -255,17 +258,20 @@
 <section id="start">
   <div class="wrap">
     <h2>Start it</h2>
-    <p class="sub">You need Linux or WSL, Python 3.10 or newer, tmux and git. Nothing to install for the engine: it
-    runs from the checkout, with the standard library only. The panel needs one library, installed with the extra.</p>
-<pre class="term"><span class="p">$</span> git clone https://github.com/sonixz/manager.git &amp;&amp; cd manager
-<span class="p">$</span> python3 -m manager             <span class="d"># the engine on 127.0.0.1:8730; Ctrl+C stops it</span>
-<span class="d"># in a second terminal, in the same folder:</span>
-<span class="p">$</span> python3 -m manager token       <span class="d"># the engine's token</span>
+    <p class="sub">You need Linux or WSL, Python 3.10 or newer with <code>venv</code>, tmux and git. Under WSL, clone
+    into the Linux home, not on the Windows disk (<code>/mnt/c</code>): git cannot change a file's mode there without
+    the <code>metadata</code> mount option.</p>
+<pre class="term"><span class="p">$</span> sudo apt update &amp;&amp; sudo apt install python3-venv tmux git
+<span class="p">$</span> cd ~ &amp;&amp; git clone https://github.com/sonixz/manager.git &amp;&amp; cd manager
 <span class="p">$</span> python3 -m venv .venv &amp;&amp; .venv/bin/pip install ".[panel]"
-<span class="p">$</span> .venv/bin/manager panel        <span class="d"># the panel, on the running engine</span></pre>
-    <p class="note">In the panel, <code>n</code> starts a session and <code>?</code> lists every key. Without the
-    panel, <code>POST /sessions</code> starts one and <code>tmux -L manaiger attach -t am_&lt;id&gt;</code> shows it.
-    If Agent Manager GD runs on the same machine, read
+<span class="p">$</span> .venv/bin/manager panel        <span class="d"># starts the engine in the background if none runs</span></pre>
+    <p class="note">The agents are optional: a shell needs nothing more. For Claude Code, install it with
+    <code>curl -fsSL https://claude.ai/install.sh | bash</code>, then run <code>claude</code> once in a plain terminal
+    to log in, before starting it from the panel; Codex the same way, with its own instructions. manAIger never installs
+    a tool nor logs in for you. Quitting the panel leaves the engine and the sessions running:
+    <code>manager status</code> tells, <code>manager stop</code> stops the engine. Without the panel,
+    <code>python3 -m manager</code> runs the engine in the foreground, with the standard library only, and its API
+    answers <code>curl</code>. If Agent Manager GD runs on the same machine, read
     <a href="https://github.com/sonixz/manager#beside-agent-manager-gd">the README's section about it</a> first:
     manAIger refuses that app's port, socket and folder, and you should never stop that app's tmux server.</p>
   </div>

@@ -16,7 +16,7 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | Who | What they do with it | Status |
 |---|---|---|
 | The owner, in a terminal | starts the engine, starts sessions through the API, attaches with `tmux -L <socket> attach` | Loop 001 |
-| The owner, in the panel | sees the tree and the states, opens a session's screen, sends a line or a key, attaches, starts, stops, archives, restarts | Loop 002 |
+| The owner, in the panel | sees the tree and the states, opens a session's screen, sends a line or a key, attaches, starts, stops, archives, restarts | Loop 002; from one command, Loop 002a |
 | An agent in a session | lists sessions, starts children, writes to them, waits for them, through the `manager` MCP server | Loop 001 |
 | A client program (the panel is the first; maybe the Godot app later) | calls the local API with the owner's token | the panel since Loop 002 |
 | A real Claude Code session | listed, started a shell child, wrote to it, was refused on a stranger | tried once, Loop 002 ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)) |
@@ -53,6 +53,14 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | Readable at 80 x 24 | name, state and tool of each row whole | tested; only the folder is cut, from the left |
 | The engine without the panel's library | modules of Textual or Rich loaded by the engine, the API, the MCP server, the commands | 0, tested |
 | A real agent and the token rule | refused on a stranger by the engine, with its own token | yes, once |
+
+## Measurable goals (Loop 002a)
+
+| Goal | Measure | Result |
+|---|---|---|
+| From a fresh clone to the panel | commands after the install | 1 (`manager panel`), the list 0.78 s after it, the engine's start included |
+| A tool that is not installed | dead sessions made by choosing it | 0: refused, with how to get it |
+| An agent's menu on a session's screen | keys to answer it without attaching | the arrows, Enter, Tab and 1 to 3 pass straight |
 
 ## User journey
 
