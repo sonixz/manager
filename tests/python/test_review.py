@@ -73,8 +73,8 @@ class ReviewTest(unittest.TestCase):
         self.s.store.add_comment(d["id"], "app.py", 2, "    return 'bonjour'", "Translate to English")
         self.s.store.add_comment(d["id"], "app.py", 4, "print(hello())", "Use logging, not print")
         self.s.send_review(d["id"])
-        end = time.time() + 5
-        while "Use logging" not in self.s.preview(d["id"]) and time.time() < end:
+        end = time.monotonic() + 5
+        while "Use logging" not in self.s.preview(d["id"]) and time.monotonic() < end:
             time.sleep(0.1)
         screen = self.s.preview(d["id"]).replace("\n", "")
         self.assertIn("1. app.py:2 — Translate to English", screen)

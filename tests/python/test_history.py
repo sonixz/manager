@@ -38,9 +38,9 @@ class HistoryTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def screen(self, sid, needle, sec=5.0):
-        end = time.time() + sec
+        end = time.monotonic() + sec
         text = ""
-        while time.time() < end:
+        while time.monotonic() < end:
             text = self.s.preview(sid)
             if needle in text:
                 return text

@@ -65,8 +65,8 @@ class SummaryTest(unittest.TestCase):
         self.agent_finishes(d["id"], w["summary_path"], "## What is left\nTests for SSO.")
         self.s.list()
         n = self.s.create("Login, part 2", "codex", self.project, brief=True)
-        end = time.time() + 5
-        while w["summary_path"] not in self.s.preview(n["id"]).replace("\n", "") and time.time() < end:
+        end = time.monotonic() + 5
+        while w["summary_path"] not in self.s.preview(n["id"]).replace("\n", "") and time.monotonic() < end:
             time.sleep(0.1)
         self.assertIn("read " + w["summary_path"], self.s.preview(n["id"]).replace("\n", ""))
 

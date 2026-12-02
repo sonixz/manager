@@ -27,8 +27,8 @@ class EngineTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def wait_for(self, sid, needle, sec=5.0):
-        end = time.time() + sec
-        while time.time() < end:
+        end = time.monotonic() + sec
+        while time.monotonic() < end:
             if needle in self.sessions.preview(sid):
                 return True
             time.sleep(0.1)
@@ -70,8 +70,8 @@ class EngineTest(unittest.TestCase):
     def test_a_finished_program_keeps_its_last_screen_and_restarts(self):
         s = self.sessions.create("t", "shell", self.tmp)
         self.sessions.send(s["id"], "echo last words; exit")
-        end = time.time() + 5
-        while self.sessions.get(s["id"])["state"] != "exited" and time.time() < end:
+        end = time.monotonic() + 5
+        while self.sessions.get(s["id"])["state"] != "exited" and time.monotonic() < end:
             time.sleep(0.1)
         self.assertEqual(self.sessions.get(s["id"])["state"], "exited")
         self.assertIn("last words", self.sessions.preview(s["id"]))
@@ -565,8 +565,8 @@ class EngineTest(unittest.TestCase):
         s = self.sessions.create("x", "shell", self.tmp)
         rec = {**self.sessions.store.get(s["id"]), "tool": "codex"}
         # the shell's first prompt can come late under load: wait until the terminal has been quiet long enough
-        end = time.time() + 15
-        while self.sessions.describe(rec)["activity"] != "idle" and time.time() < end:
+        end = time.monotonic() + 15
+        while self.sessions.describe(rec)["activity"] != "idle" and time.monotonic() < end:
             time.sleep(0.3)
         self.assertEqual(self.sessions.describe(rec)["activity"], "idle")
         self.run_hook(s["id"], "codex", {"type": "agent-turn-complete", "thread-id": "t-9", "last-assistant-message": "Fini."})
@@ -576,8 +576,8 @@ class EngineTest(unittest.TestCase):
     def test_a_shell_running_a_program_is_working(self):
         s = self.sessions.create("sh", "shell", self.tmp)
         self.sessions.send(s["id"], "sleep 3")
-        end = time.time() + 3
-        while self.sessions.get(s["id"])["activity"] != "working" and time.time() < end:
+        end = time.monotonic() + 3
+        while self.sessions.get(s["id"])["activity"] != "working" and time.monotonic() < end:
             time.sleep(0.1)
         self.assertEqual(self.sessions.get(s["id"])["activity"], "working")
 
@@ -596,8 +596,8 @@ class EngineTest(unittest.TestCase):
     def test_real_claude_reports_session_start(self):
         """Starts the real Claude Code (no prompt, no cost): its SessionStart hook must reach the engine."""
         s = self.sessions.create("real", "claude", os.environ["MANAGER_TEST_CLAUDE_DIR"])
-        end = time.time() + 30
-        while not self.sessions.get(s["id"])["conversation"] and time.time() < end:
+        end = time.monotonic() + 30
+        while not self.sessions.get(s["id"])["conversation"] and time.monotonic() < end:
             time.sleep(0.3)
         d = self.sessions.get(s["id"])
         self.assertEqual(d["activity"], "idle")

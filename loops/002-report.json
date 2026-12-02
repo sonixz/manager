@@ -1,0 +1,133 @@
+{
+ "schemaVersion": "loop0.report/1",
+ "projectId": "manager",
+ "loopId": "loop-002",
+ "summary": "manAIger 0.2.0 has a panel in the terminal: `manager panel` shows the sessions as a tree with their state, one session's screen, lets one type a line or send a key, attach with tmux and come back, stop, archive, restart, and start a session. The engine stays standard library only; the panel's library is an optional extra. One real Claude Code session was run by the engine for the first time: its state followed, it used the MCP server with its own token, started a child, and was refused by the engine on a stranger. That run showed that the machine's wall clock steps, which made a working agent look interrupted and made tests fail now and then; the engine and the tests' waits now use the monotonic clock. 121 tests. Not done: no Codex session was tried; after « done » a real agent's state went back to « working » for a reason not found; the panel was not tried on macOS or native Windows; GitHub Pages is not enabled yet (a setting the piloting session's token cannot change).",
+ "delivered": [
+  "manager/panel (optional extra `panel`, Textual): the tree of sessions by group and parent with state, tool and folder, readable at 80 columns, refreshed cell by cell; one session's screen; type a line, send an allowed key; attach and return; stop, archive, restart with one confirmation; a dialog to start a session (tool, name, folder shown from where one is, level, access, group, parent); light and dark; keys listed by ?.",
+  "`manager panel`: one line and a distinct exit code when the library is missing or no engine answers; the engine, API, MCP server and commands load nothing of the panel's library (a test).",
+  "manager/client.py: a client of the local API in the standard library.",
+  "Engine fix: the age of an agent's last hook is read on the monotonic clock, so a step of the wall clock no longer shows a working agent as interrupted; a session's last conversation stays the last. Two tests, each failing without its fix.",
+  "docs/real-agent-loop-002.md: one real Claude Code session in the trial engine, minute by minute, with what it proves and what it found. docs/panel-run-loop-002.md: the panel from a fresh clone in a real terminal.",
+  "20 pictures of the panel and tools/panel_screenshots.py; the front page shows the panel; devlog/loop-002.html and the index; README, STATUS, BACKLOG, PRODUCT, ARCHITECTURE, SECURITY updated; version 0.2.0.",
+  "No private-only file is left in the repository: the export tool of Loop 001 is retired, the public check scans every tracked file."
+ ],
+ "changedFiles": [
+  ".github/workflows/ci.yml",
+  "ARCHITECTURE.md",
+  "BACKLOG.md",
+  "CLAUDE.md",
+  "CONTRIBUTING.md",
+  "PRODUCT.md",
+  "README.md",
+  "SECURITY.md",
+  "STATUS.md",
+  "THIRD_PARTY_NOTICES.md",
+  "VISION.md",
+  "devlog/index.html",
+  "devlog/loop-002.html",
+  "docs/panel-run-loop-002.md",
+  "docs/real-agent-loop-002.md",
+  "index.html",
+  "loops/002-mission.md",
+  "manager/__init__.py",
+  "manager/__main__.py",
+  "manager/api.py",
+  "manager/client.py",
+  "manager/panel/__init__.py",
+  "manager/panel/app.py",
+  "manager/panel/view.py",
+  "manager/sessions.py",
+  "manager/store.py",
+  "pyproject.toml",
+  "tests/python/test_cli.py",
+  "tests/python/test_engine.py",
+  "tests/python/test_history.py",
+  "tests/python/test_host_history.py",
+  "tests/python/test_panel.py",
+  "tests/python/test_panel_command.py",
+  "tests/python/test_review.py",
+  "tests/python/test_summary.py",
+  "tests/python/test_tokens.py",
+  "tools/check_public.py",
+  "tools/make_public.py",
+  "tools/panel_screenshots.py",
+  "loops/002-report.json",
+  "devlog/img/loop-002-* (20 files)"
+ ],
+ "decisions": [
+  "Said by the owner (2026-12-02): go for Loop 002, a terminal panel as Archivist has, and for one real Claude Code session in the extracted engine.",
+  "Said by the owner (2026-12-02): the licence is MIT, as Archivist's.",
+  "Chosen by the piloting session, for the owner to revisit: from this loop the work happens in the public repository, as it did for Archivist; the private repository keeps the earlier history.",
+  "Chosen by the build session: the panel's library is an optional extra so that the engine keeps no runtime dependency; the panel talks to the engine only through the local API with the owner's token.",
+  "The real session ran at level « ask » and every approval was answered through the engine's own keys route, after reading the screen.",
+  "The build session signed its commits with the model that did the work (Claude Opus 5.5)."
+ ],
+ "tests": [
+  {
+   "command": "python -m unittest discover -s tests/python -t . with the panel extra, Python 3.12 and 3.13 (piloting session, clean environment)",
+   "result": "failed",
+   "notes": "121 tests, 1 skipped. Four full runs on the build session's last commit: three passed, one had 1 failure (test_engine: Codex notify and terminal activity), a test that waited on the wall clock. After the tests' waits moved to the monotonic clock: three full runs on 3.13, all passed."
+  },
+  {
+   "command": "python3.12 -m unittest discover -s tests/python -t . without the panel extra",
+   "result": "passed",
+   "notes": "121 tests, 11 skipped (the panel's ten and the real Claude Code run)."
+  },
+  {
+   "command": "ruff check . ; mypy ; python3 tools/check_public.py",
+   "result": "passed",
+   "notes": "mypy: 21 files. A search of the tracked files for machine paths and the private repository's name finds none."
+  },
+  {
+   "command": "Real use: the panel from a fresh clone in a real terminal (docs/panel-run-loop-002.md), by the build session",
+   "result": "passed",
+   "notes": "It first found a fault in pyproject.toml (the extra had swallowed the classifiers), fixed in this loop. Not repeated by hand by the piloting session, which read the pictures and ran the suite."
+  },
+  {
+   "command": "Real use: one real Claude Code session started by the trial engine (docs/real-agent-loop-002.md), by the build session",
+   "result": "passed",
+   "notes": "Once. 253,346 tokens by the usage route, most of them read from the cache."
+  },
+  {
+   "command": "The live Agent Manager GD after the loop: /health on its port, tmux ls on its socket (read only), git status of its repository",
+   "result": "passed",
+   "notes": "Same sessions, clean, untouched."
+  },
+  {
+   "command": "CI on GitHub for this loop's commits (Python 3.10 to 3.13, with and without the extra)",
+   "result": "not_run",
+   "notes": "It runs on the push that carries this report; its result is given to the owner after."
+  },
+  {
+   "command": "A real Codex session started by the engine",
+   "result": "not_run",
+   "notes": "Not tried; whether Codex passes the session token to its MCP servers is still unknown."
+  },
+  {
+   "command": "The front page and the devlog on GitHub Pages",
+   "result": "not_run",
+   "notes": "Pages is not enabled: the setting needs the owner. The pages were read locally in a browser by the build session."
+  }
+ ],
+ "blockers": [
+  "GitHub Pages must be enabled by the owner in the repository's settings (branch main, root): the piloting session's token is refused (HTTP 403)."
+ ],
+ "remainingWork": [
+  "After « done », a real agent's state went back to « working » when Claude Code showed a notice of its own; which hook did it is not known.",
+  "Before its first hook, an agent waiting on the folder-trust question shows « working ».",
+  "The host history still stamps its readings with the wall clock.",
+  "Timing-dependent tests: four have failed once each across the two loops; the known causes are fixed, the whole cause is not proven.",
+  "A program in a session can still read the engine's token file; only Claude Code sessions get deny rules on it.",
+  "The panel shows no diff review, no history, no worktree action; it was not tried on macOS or native Windows.",
+  "The carried modules are not type-checked."
+ ],
+ "recommendedNextSteps": [
+  "The owner enables GitHub Pages, tries `manager panel` on their machine beside Agent Manager GD (own port and socket), and accepts or corrects the loop.",
+  "Loop 003, to choose with the owner: the link to the Brain through Archivist, or the repositories and their keys, or the diff review in the panel.",
+  "Try a Codex session.",
+  "Find why the state returns to « working » after « done »."
+ ],
+ "reportedAt": "2026-12-02T16:30:00Z",
+ "submittedBy": "Claude Code (Claude Fable 5.2), piloting session loop0, with a build session (Claude Opus 5.5) started through Agent Manager"
+}

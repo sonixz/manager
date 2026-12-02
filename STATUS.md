@@ -66,6 +66,9 @@ rename and the tokens), 4 left out; 155 not carried because their module was not
 - Before its first hook, a Claude Code session that waits on its folder-trust question shows « working ». After its
   turn was done, the real session went back to « working » once, when Claude Code showed a notice of its own; which
   hook did it is not known.
+- A fourth test (`test_engine`: Codex notify and terminal activity) failed once in four full runs of the piloting
+  session's check. The tests' own waits (16 places) now use the monotonic clock; three full runs passed after. Not
+  proven to be the whole cause.
 - The wall clock of a WSL machine steps back and forth (measured: up to 36 s against the monotonic clock). Two tests
   that failed now and then were caused by it and are fixed (`test_engine`'s conversation test, `test_host_history`'s
   real-history test). The host history still stamps its readings with the wall clock.
