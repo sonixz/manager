@@ -38,7 +38,7 @@ jobs:
           MANAGER_HOST_SAMPLE: "off"
         run: python -m unittest discover -s tests/python -t . -v
       - name: The panel's extra
-        run: python -m pip install "textual==8.2.8"
+        run: python -m pip install ".[panel]"   # as the README says: this also builds the package from pyproject.toml
       - name: Type check
         run: mypy
       - name: Tests of the panel, with its extra
