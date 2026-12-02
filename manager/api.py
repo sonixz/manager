@@ -1,0 +1,324 @@
+"""Local API on 127.0.0.1 with a bearer token (standard library HTTP server). JSON in, JSON out."""
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import secrets
+import socket
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from .sessions import TOOLS, Sessions
+
+VERSION = "0.1.0"
+
+
+def load_token(home: str) -> str:
+    path = os.path.join(home, "runtime", "api_token")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.exists(path):
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_urlsafe(32))
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def make_handler(sessions: Sessions, token: str):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "manager/" + VERSION
+
+        def log_message(self, fmt, *args):  # no request logs (paths only, never the token)
+            pass
+
+        def _reply(self, code: int, body) -> None:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _caller(self) -> str | None:
+            """None: no right at all; "": the owner (the engine's full token); a session id: that session's own token."""
+            got = self.headers.get("Authorization", "")
+            if hmac.compare_digest(got, "Bearer " + token):
+                return ""
+            if got.startswith("Bearer "):
+                return sessions.tokens.session_of(got[len("Bearer "):]) or None
+            return None
+
+        def _create(self, b: dict) -> dict:
+            return sessions.create(str(b.get("name", "")), str(b.get("tool", "shell")),
+                                   str(b.get("cwd", "~")), str(b.get("group", "")),
+                                   int(b.get("width", 160)), int(b.get("height", 48)),
+                                   bool(b.get("worktree", False)),
+                                   str(b.get("parent", "")), bool(b.get("brief", False)),
+                                   (bool(b["remote"]) if "remote" in b else None),
+                                   str(b.get("level", "")), str(b.get("model", "")), "",
+                                   str(b.get("access", "")), b.get("extra_dirs") or [],
+                                   bool(b.get("os_sandbox", False)), str(b.get("first", "")))
+
+        def _as_session(self, method: str, parts: list, url, me: str) -> None:
+            """What a session may do with its own token: look at every session, start sessions of its own (they become
+            its children), write to its own children, bring back a session that has ended. The rule is checked here,
+            in the engine, whatever the client. Everything else is the owner's (the full token)."""
+            if parts == ["tools"] and method == "GET":
+                return self._reply(200, {k: v["label"] for k, v in TOOLS.items()})
+            if parts == ["sessions"] and method == "GET":
+                return self._reply(200, {"sessions": sessions.list()})
+            if parts == ["sessions"] and method == "POST":
+                b = self._body()
+                if str(b.get("parent") or me) != me:
+                    return self._reply(403, {"error": "a session starts sessions of its own only (they become its children)"})
+                return self._reply(201, self._create({**b, "parent": me}))
+            if len(parts) in (2, 3) and parts[0] == "sessions":
+                sid, action = parts[1], (parts[2] if len(parts) == 3 else "")
+                if method == "GET" and action == "":
+                    return self._reply(200, sessions.get(sid))
+                if method == "GET" and action == "preview":
+                    q = parse_qs(url.query)
+                    return self._reply(200, {"text": sessions.preview(sid, int(q.get("lines", ["30"])[0]))})
+                if method == "POST" and action == "send":
+                    target = sessions.store.get(sid)
+                    if not target:
+                        raise KeyError(sid)
+                    if target.get("parent") != me:
+                        return self._reply(403, {"error": "you may only write to sessions you started (start_session)"})
+                    b = self._body()
+                    sessions.send(sid, str(b.get("text", "")), bool(b.get("enter", True)))
+                    return self._reply(200, {"ok": True})
+                if method == "POST" and action == "revive":   # restart_session: who asks is the token's session
+                    b = self._body()
+                    if str(b.get("by") or me) != me:
+                        return self._reply(403, {"error": "a session brings sessions back in its own name only"})
+                    return self._reply(200, sessions.revive(sid, me, bool(b.get("fresh", False))))
+            return self._reply(403, {"error": "the owner's only: a session's token does not open this route"})
+
+        def _body(self) -> dict:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 1_000_000:
+                raise ValueError("request too large")
+            raw = self.rfile.read(n) if n else b"{}"
+            data = json.loads(raw.decode("utf-8") or "{}")
+            if not isinstance(data, dict):
+                raise ValueError("a JSON object")
+            return data
+
+        def _route(self, method: str) -> None:
+            url = urlparse(self.path)
+            parts = [p for p in url.path.split("/") if p]
+            if parts == ["health"]:
+                return self._reply(200, {"ok": True, "version": VERSION})
+            me = self._caller()
+            if me is None:
+                return self._reply(401, {"error": "unauthorised"})
+            try:
+                if me:   # a session's own token
+                    return self._as_session(method, parts, url, me)
+                if parts == ["tools"] and method == "GET":
+                    return self._reply(200, {k: v["label"] for k, v in TOOLS.items()})
+                if parts == ["sessions"] and method == "GET":
+                    return self._reply(200, {"sessions": sessions.list()})
+                if parts == ["host"] and method == "GET":  # the engine room: memory, disk, what each session weighs
+                    from . import host
+                    rep = host.report(sessions.store.all(), sessions.tmux.sessions())
+                    watch = getattr(sessions, "host_watch", None)
+                    last = watch.last if watch else {}
+                    # the processor shares come from the last two readings: one look cannot tell them
+                    rep["cpu"] = last.get("cpu")
+                    rep["engine"] = last.get("engine", {})
+                    for x in rep["sessions"]:
+                        x["cpu"] = last.get("sessions", {}).get(str(x["id"]))
+                    rep["history"] = watch.about() if watch else {}
+                    return self._reply(200, rep)
+                if parts == ["host", "history"] and method == "GET":  # the same, over time (Loop 36, the dashboard)
+                    watch = getattr(sessions, "host_watch", None)
+                    if watch is None:
+                        return self._reply(200, {"off": True})
+                    q = parse_qs(url.query)
+                    try:
+                        seconds, points = int(q.get("seconds", ["3600"])[0]), int(q.get("points", ["60"])[0])
+                    except ValueError:
+                        return self._reply(400, {"error": "seconds and points are whole numbers"})
+                    return self._reply(200, watch.series(seconds, max(1, min(points, 600))))
+                if parts == ["usage"] and method == "GET":
+                    from . import usage
+                    return self._reply(200, usage.report(sessions.store.history()))
+                if parts == ["summaries"] and method == "GET":
+                    from .sessions import host_path
+                    cwd = os.path.expanduser(host_path(parse_qs(url.query).get("cwd", [""])[0]))
+                    return self._reply(200, {"summaries": sessions.store.summaries(cwd=cwd)[:5]})
+                if parts == ["history"] and method == "GET":
+                    q = parse_qs(url.query).get("q", [""])[0]
+                    return self._reply(200, {"sessions": sessions.history(q)})
+                if parts == ["permissions"] and method == "GET":   # Loop 31: the Agent Permissions view
+                    return self._reply(200, sessions.permissions_overview())
+                if parts == ["claude-sandbox"] and method == "GET":   # Loop 30: can Claude Code's own sandbox run here?
+                    return self._reply(200, sessions.native_sandbox())
+                if parts == ["tree"] and method == "GET":
+                    return self._reply(200, sessions.tree())
+                if parts == ["groups"] and method == "POST":
+                    name = str(self._body().get("name", "")).strip()
+                    if not name or len(name) > 60:
+                        raise ValueError("a group name of 1 to 60 characters")
+                    sessions.store.add_group(name)
+                    return self._reply(201, sessions.tree())
+                if parts == ["groups", "order"] and method == "POST":
+                    sessions.store.order_groups([str(n) for n in self._body().get("names", [])])
+                    return self._reply(200, sessions.tree())
+                if len(parts) == 3 and parts[0] == "groups" and method == "POST":
+                    g, act, b = parts[1], parts[2], self._body()
+                    from urllib.parse import unquote
+                    g = unquote(g)
+                    if act == "rename":
+                        new = str(b.get("name", "")).strip()
+                        if not new or len(new) > 60:
+                            raise ValueError("a group name of 1 to 60 characters")
+                        sessions.store.rename_group(g, new)
+                    elif act == "level":
+                        lv = str(b.get("level", ""))
+                        if lv and lv not in ("ask", "edits", "auto", "full", "config"):
+                            raise ValueError("level must be ask, edits, auto, full or config")
+                        sessions.store.set_group_level(g, lv)
+                    elif act == "access":
+                        ac = str(b.get("access", ""))
+                        if ac and ac not in ("open", "contained", "readonly"):
+                            raise ValueError("access must be open, contained or readonly")
+                        sessions.store.set_group_access(g, ac)
+                    elif act == "fold":
+                        sessions.store.fold_group(g, bool(b.get("folded", True)))
+                    elif act == "delete":
+                        sessions.store.delete_group(g)
+                    else:
+                        return self._reply(404, {"error": "not found"})
+                    return self._reply(200, sessions.tree())
+                if parts == ["sessions"] and method == "POST":
+                    return self._reply(201, self._create(self._body()))
+                if len(parts) >= 2 and parts[0] == "sessions":
+                    sid = parts[1]
+                    action = parts[2] if len(parts) > 2 else ""
+                    if method == "GET" and action == "":
+                        return self._reply(200, sessions.get(sid))
+                    if method == "GET" and action == "attach":
+                        return self._reply(200, {"command": sessions.attach_command(sid)})
+                    if method == "GET" and action == "preview":
+                        q = parse_qs(url.query)
+                        return self._reply(200, {"text": sessions.preview(sid, int(q.get("lines", ["30"])[0]))})
+                    if method == "POST" and action == "send":
+                        b = self._body()
+                        sessions.send(sid, str(b.get("text", "")), bool(b.get("enter", True)))
+                        return self._reply(200, {"ok": True})
+                    if method == "POST" and action == "keys":
+                        sessions.keys(sid, [str(k) for k in self._body().get("keys", [])])
+                        return self._reply(200, {"ok": True})
+                    if method == "POST" and action == "level":   # Loop 27: the owner, from the app
+                        b = self._body()
+                        return self._reply(200, sessions.set_level(sid, str(b.get("level", "")), str(b.get("when", "turn"))))
+                    if method == "POST" and action == "permissions":   # Loop 28: level and git rights at once
+                        b = self._body()
+                        opt = lambda k: bool(b[k]) if k in b else None  # noqa: E731
+                        return self._reply(200, sessions.set_permissions(sid, str(b.get("level", "")), opt("git_push"),
+                                                                         opt("git_merge"), str(b.get("when", "turn")),
+                                                                         str(b.get("access", "")),
+                                                                         b["extra_dirs"] if isinstance(b.get("extra_dirs"), list) else None,
+                                                                         opt("os_sandbox")))
+                    if method == "GET" and action == "level":
+                        return self._reply(200, {"log": sessions.level_log(sid)})
+                    if method == "POST" and action == "revive":   # restart_session (MCP): checks in Sessions.revive
+                        b = self._body()
+                        return self._reply(200, sessions.revive(sid, str(b.get("by", "")), bool(b.get("fresh", False))))
+                    if method == "POST" and action == "resume":
+                        return self._reply(200, sessions.resume(sid, str(self._body().get("conversation", ""))))
+                    if method == "POST" and action == "fork":
+                        b = self._body()
+                        return self._reply(201, sessions.fork(sid, str(b.get("name", "")), str(b.get("conversation", ""))))
+                    if method == "GET" and action == "diff":
+                        q = parse_qs(url.query)
+                        return self._reply(200, sessions.diff(sid, q.get("mode", ["uncommitted"])[0]))
+                    if method == "GET" and action == "comments":
+                        return self._reply(200, {"comments": sessions.store.comments(sid)})
+                    if method == "POST" and action == "comments":
+                        b = self._body()
+                        sessions.get(sid)
+                        text = str(b.get("text", "")).strip()
+                        if not text or len(text) > 4000:
+                            raise ValueError("a comment of 1 to 4000 characters")
+                        cid = sessions.store.add_comment(sid, str(b.get("path", ""))[:500], int(b.get("line", 0)),
+                                                         str(b.get("code", ""))[:500], text)
+                        return self._reply(201, {"id": cid, "comments": sessions.store.comments(sid)})
+                    if method == "POST" and action == "comment":
+                        b = self._body()
+                        cid = int(b.get("id", 0))
+                        if b.get("delete"):
+                            sessions.store.delete_comment(cid)
+                        else:
+                            st = str(b.get("status", ""))
+                            if st and st not in ("open", "sent", "handled"):
+                                raise ValueError("status: open, sent or handled")
+                            sessions.store.set_comment(cid, status=st, text=str(b.get("text", "")))
+                        return self._reply(200, {"comments": sessions.store.comments(sid)})
+                    if method == "POST" and action == "review":
+                        return self._reply(200, sessions.send_review(sid))
+                    if method == "POST" and action == "wrapup":
+                        return self._reply(200, sessions.wrap_up(sid, bool(self._body().get("archive", True))))
+                    if method == "GET" and action == "summaries":
+                        return self._reply(200, {"summaries": sessions.store.summaries(sid=sid)})
+                    if method == "POST" and action == "archive":
+                        return self._reply(200, sessions.archive(sid))
+                    if method == "GET" and action == "conversations":
+                        return self._reply(200, {"conversations": sessions.store.conversations(sid)})
+                    if method == "GET" and action == "worktree":
+                        return self._reply(200, sessions.worktree_status(sid))
+                    if method == "POST" and action == "finish":
+                        b = self._body()
+                        return self._reply(200, sessions.finish(sid, bool(b.get("merge", False)), bool(b.get("delete_branch", False))))
+                    if method == "POST" and action == "restart":
+                        return self._reply(200, sessions.restart(sid))
+                    if method == "POST" and action == "stop":
+                        return self._reply(200, sessions.stop(sid))
+                    if method == "POST" and action == "move":
+                        b = self._body()
+                        sessions.move(sid, str(b.get("group", "")), int(b.get("index", 0)))
+                        return self._reply(200, sessions.tree())
+                    if method == "POST" and action == "rename":
+                        return self._reply(200, sessions.rename(sid, str(self._body().get("name", ""))))
+                    if method == "DELETE" and action == "":
+                        sessions.remove(sid)
+                        return self._reply(200, {"ok": True})
+                return self._reply(404, {"error": "not found"})
+            except KeyError:
+                return self._reply(404, {"error": "no such session"})
+            except PermissionError as e:
+                return self._reply(403, {"error": str(e)})
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._reply(400, {"error": str(e)})
+            except RuntimeError as e:
+                return self._reply(500, {"error": str(e)})
+
+        def do_GET(self):
+            self._route("GET")
+
+        def do_POST(self):
+            self._route("POST")
+
+        def do_DELETE(self):
+            self._route("DELETE")
+
+    return Handler
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def serve(sessions: Sessions, token: str, port: int) -> Server:
+    srv = Server(("127.0.0.1", port), make_handler(sessions, token))
+    return srv
+
+
+def port_free(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) != 0

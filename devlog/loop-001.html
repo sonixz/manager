@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 001 · The engine stands alone · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 001 · 2026-12-02</p>
+<h1>The engine stands alone</h1>
+<p class="meta">The engine of Agent Manager GD, in a repository of its own: sessions in a tmux server, a local API,
+an MCP server for agents, and a token per session.</p>
+
+<h2>What started it</h2>
+<p>Agent Manager GD is a desktop app that runs coding agents (Claude Code, Codex, shells) in a private tmux server
+and lets an agent start and steer agents of its own. Its engine is plain Python. An analysis of the source,
+made read only, compared three cuts: the engine alone with its agents' MCP server, a web app, or the whole app.</p>
+<div class="card">
+<p><strong>2026-12-02 · The owner decided</strong>, through the session that pilots the loops (no words of the
+owner are quoted here):</p>
+<ul>
+<li>do with Agent Manager GD what was done with Second Brain GD and Archivist: take its engine out into a project
+of its own;</li>
+<li>the cut is the first one: the engine without a window, with its agents' MCP server; a terminal panel comes in
+the next loop;</li>
+<li>the brand is manAIger, written like AIrchivist; the repository, the Python package and the command are
+<code>manager</code>;</li>
+<li>later the same day, after the build: the same public face as Archivist, with a site, this devlog, and a
+prepared first commit for the public repository.</li>
+</ul>
+</div>
+
+<h2>One rule above all others</h2>
+<p>The loop was built on a machine where Agent Manager GD runs, with the session that built it living inside that
+app's tmux server. So every engine and every test ran with its own port, its own tmux socket and its own data
+folder, in a clean environment; nothing but <code>tmux ls</code> was ever sent to the app's socket, and its engine
+answered and listed the same sessions before and after. The engine itself now refuses that app's port, socket and
+folder, and its defaults are different ones: port 8730, socket <code>manaiger</code>, folder
+<code>manaiger</code>.</p>
+
+<h2>What was done, in order</h2>
+<p>One commit for each step, so that each can be compared with the source.</p>
+<div class="wrap"><table>
+<tr><th>Step</th><th>What changed</th></tr>
+<tr><td>Copy</td><td>The engine's kept files and their tests, as they were in Agent Manager GD at its commit
+<code>bbd88a0</code>, and its MIT licence.</td></tr>
+<tr><td>Split</td><td>By whole methods and routes: out went cloud sandboxes, remote machines, repositories and deploy
+keys, experts, the MCP catalog, secrets, the orchestrator, the Second Brain link, voice and the Windows-only code.
+<code>store.py</code> was not touched, so a database made by the app still opens.</td></tr>
+<tr><td>Rename</td><td>The package <code>engine</code> became <code>manager</code>; the environment prefix
+<code>MANAGER_</code> (the old <code>AGMGD_*</code> names are still read, except inside a session of the app); the
+MCP server is named <code>manager</code>.</td></tr>
+<tr><td>Start command</td><td><code>python3 -m manager</code> with <code>token</code>, <code>config</code> and
+<code>doctor</code>; settings from the environment only, checked at start, one line naming the cause when one is
+wrong.</td></tr>
+<tr><td>Per-session tokens</td><td>Below.</td></tr>
+<tr><td>Documents and checks</td><td>README, vision, product, architecture with diagrams, status, backlog, CI on
+four Python versions with a secret scan, Dependabot, a check that keeps machine paths, keys and private notes out
+of the files, and a command that writes the public tree.</td></tr>
+</table></div>
+
+<h2>A token per session</h2>
+<p>In the source, the MCP server an agent gets read the engine's full token from the data folder, and checked by
+itself that the agent wrote only to its own children. Any program in the session could have skipped that check.</p>
+<p>Now each session gets a token of its own, in its environment, made with its tmux session and revoked when it is
+archived or removed; the engine keeps only a digest. The engine tells who asks from the token. With a session's
+token it allows looking at every session, starting children (whose parent is always the caller), writing to its
+own children and bringing back an ended session; everything else answers 403. The MCP server has no rule of its
+own any more: what the agent sees is the engine's answer.</p>
+<p>Two choices are stricter than first planned, and were kept: a session cannot press keys or change a level or
+permissions even on its own child (approvals stay the owner's), and the MCP server outside a session can do
+nothing at all. The agents' MCP server has seven tools; the eighth listed experts, which left with them.</p>
+
+<h2>A run from a fresh clone</h2>
+<p>A clone started with the README's commands in a clean shell; excerpts, with the temporary folder shortened to
+<code>&lt;tmp&gt;</code>. The whole transcript is in
+<a href="https://github.com/sonixz/manager/blob/main/docs/validation-loop-001.md">docs/validation-loop-001.md</a>.</p>
+<pre><code>$ python3 -m manager &amp;
+manager 0.1.0 ready on http://127.0.0.1:8741 (data: &lt;tmp&gt;/manager-trial, tmux socket: manager-trial-001)
+
+$ curl -s http://127.0.0.1:8741/health
+{"ok": true, "version": "0.1.0"}
+$ curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer wrong' http://127.0.0.1:8741/sessions
+401
+
+$ curl -s -H "Authorization: Bearer $T" -X POST http://127.0.0.1:8741/sessions -d '{"name": "First", "tool": "shell", "cwd": "~"}'
+{'id': '2bd4e591', 'name': 'First', 'tool': 'shell', 'state': 'running', 'parent': '', 'tmux': 'am_2bd4e591'}
+$ tmux -L manager-trial-001 ls
+am_2bd4e591: 1 windows (created Wed Dec  2 07:52:17 2026)</code></pre>
+<p>Then the same with the session's own token, as a program inside it gets it:</p>
+<pre><code>$ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $ST" http://127.0.0.1:8741/host        # owner only
+403
+$ curl -s -H "Authorization: Bearer $ST" -X POST http://127.0.0.1:8741/sessions -d '{"name": "Child", "tool": "shell"}'
+{'id': '2240cb14', 'name': 'Child', 'parent': '2bd4e591'}
+$ curl -s -H "Authorization: Bearer $ST" -X POST http://127.0.0.1:8741/sessions/2bd4e591/send -d '{"text": "ls"}'      # itself: not its child
+{"error": "you may only write to sessions you started (start_session)"}
+
+$ kill &lt;pid&gt;      # the engine started above
+$ tmux -L manager-trial-001 ls      # sessions outlive the engine
+am_2240cb14: 1 windows (created Wed Dec  2 07:52:19 2026)
+am_2bd4e591: 1 windows (created Wed Dec  2 07:52:17 2026)</code></pre>
+<p class="note">The first try of <code>tmux attach</code> failed: a clean environment has no <code>TERM</code>, which
+any real terminal sets. With it, attach and detach worked. The quick start was then run word for word on the
+default port and socket.</p>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th class="num">Count</th></tr>
+<tr><td>Tests in Agent Manager GD at <code>bbd88a0</code></td><td class="num">225</td></tr>
+<tr><td>Of those, tests of the kept parts</td><td class="num">70</td></tr>
+<tr><td>Kept, some adapted to the cut, the new names and the tokens</td><td class="num">66</td></tr>
+<tr><td>Left out: four tests of the orchestrator, which was left out</td><td class="num">4</td></tr>
+<tr><td>Not carried: the tests of parts that were not carried (Brain link 7, repositories 25, experts 13, MCP catalog 7, keys and voice 7, vault 6, GitHub 5, sandboxes 40, sandbox carrier 20, relay 17, setup 5, voice commands 3)</td><td class="num">155</td></tr>
+<tr><td>New: settings, start command, tokens over HTTP, a database made by the source's own code, the boundaries, the public check and the public tree</td><td class="num">34</td></tr>
+<tr><td><strong>Total, offline</strong>, passing on Python 3.12 and 3.13 (1 skipped: a real Claude Code run, on demand only)</td><td class="num"><strong>100</strong></td></tr>
+</table></div>
+<p>The tests start real tmux servers and real HTTP servers, each on its own socket, port and folder. An agent is
+played by a stand-in program; a real MCP server process talks to the engine over HTTP.</p>
+
+<h2>What is left, and what was not tried</h2>
+<ul>
+<li>No window: the terminal panel is the next loop.</li>
+<li>No real Claude Code or Codex session was started by this engine; stand-ins were. Whether Codex hands the
+session's token to the MCP servers it starts is not known yet.</li>
+<li>Python 3.10 and 3.11 were not run on our machine; CI has them, and its first run will tell.</li>
+<li>One carried test, which reads real history, depends on the clock: it failed once in six runs, and once in four
+in a second check, then passed. It is not fixed yet. A second one, which checks that a conversation is marked seen
+once a minute, failed once in eight runs of the whole suite and passed alone twelve times; its cause is not known
+yet.</li>
+<li>A program in a session runs as you and can still read the engine's token file. Claude Code sessions get deny
+rules on it; Codex and shells do not. <a href="https://github.com/sonixz/manager/blob/main/SECURITY.md">SECURITY.md</a>
+says more.</li>
+<li>The carried modules are not type-checked yet.</li>
+<li>macOS and native Windows were not tried.</li>
+</ul>
+
+<h2>Next</h2>
+<p>Loop 002: a terminal panel over the local API, to see the sessions, their state, and attach to one.</p>
+</main>
+</body>
+</html>

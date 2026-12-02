@@ -1,0 +1,163 @@
+{
+ "schemaVersion": "loop0.report/1",
+ "projectId": "manager",
+ "loopId": "loop-001",
+ "summary": "The engine of Agent Manager GD now stands alone in this repository as the package and command `manager` (brand manAIger): sessions in a private tmux server, the local HTTP API on 127.0.0.1, an MCP server with seven tools for agents, and a token per session so that the engine itself, not the client, checks that an agent writes only to its own children. It starts from a fresh clone with two commands and no dependency. 100 tests offline; CI green on Python 3.10 to 3.13 for the build commits. The owner's live Agent Manager GD on the same machine was not touched. The repository now reads as the public one will, with a front page, a devlog and a command that writes the public tree; nothing is published yet. Not done: no window (Loop 002); no real Claude Code or Codex session was started by the extracted engine; three tests depend on timing and each failed once in several full runs; the clone from GitHub could not be tried before publication.",
+ "delivered": [
+  "Package `manager` (15 modules, standard library only): the kept files copied from agent-manager-gd at bbd88a0, sessions.py, api.py and mcp_agents.py split by whole methods and routes, then renamed; each step is one commit.",
+  "Per-session tokens (manager/tokens.py): made at a session's start, revoked at its removal; the engine checks parenthood on send; a session's token opens none of the owner's routes (keys, level, permissions, stop, remove, attach, host, groups); the full token is in no session's environment, settings or MCP config.",
+  "A start command with settings from the environment (MANAGER_*, AGMGD_* still read outside a session of Agent Manager GD), checked at start with one line per cause; defaults 8730, socket and data folder `manaiger`; the values of a live Agent Manager GD (8790, agmgd, agent-manager-gd) are refused; `manager token`, `config`, `doctor`.",
+  "100 tests: 66 carried from the source's 225 (4 left out with the orchestrator, 155 belong to parts not carried), and new ones for tokens over HTTP and through a real MCP process, settings, the start command, a database made by the source's code, the boundaries of the cut, the public check and the public export.",
+  "Documents: README, VISION, PRODUCT, ARCHITECTURE, STATUS, BACKLOG, CONTRIBUTING, SECURITY, AGENTS.md, CLAUDE.md, .env.example, THIRD_PARTY_NOTICES, docs/validation-loop-001.md (a run from a fresh clone), CI for Python 3.10 to 3.13 with a secret scan, Dependabot.",
+  "The public face, prepared and not published: index.html and favicon.svg for GitHub Pages, devlog/index.html and devlog/loop-001.html, tools/check_public.py and tools/make_public.py (59 files, the analysis and the mission left out)."
+ ],
+ "changedFiles": [
+  ".env.example",
+  ".github/dependabot.yml",
+  ".github/workflows/ci.yml",
+  ".gitignore",
+  "AGENTS.md",
+  "ARCHITECTURE.md",
+  "BACKLOG.md",
+  "CLAUDE.md",
+  "CONTRIBUTING.md",
+  "LICENSE",
+  "PRODUCT.md",
+  "README.md",
+  "SECURITY.md",
+  "STATUS.md",
+  "THIRD_PARTY_NOTICES.md",
+  "VISION.md",
+  "devlog/index.html",
+  "devlog/loop-001.html",
+  "docs/validation-loop-001.md",
+  "favicon.svg",
+  "index.html",
+  "loops/001-mission.md",
+  "manager/__init__.py",
+  "manager/__main__.py",
+  "manager/api.py",
+  "manager/config.py",
+  "manager/doctor.sh",
+  "manager/hook.py",
+  "manager/host.py",
+  "manager/host_history.py",
+  "manager/mcp_agents.py",
+  "manager/review.py",
+  "manager/sessions.py",
+  "manager/store.py",
+  "manager/tmux.conf",
+  "manager/tmux.py",
+  "manager/tokens.py",
+  "manager/usage.py",
+  "pyproject.toml",
+  "tests/__init__.py",
+  "tests/python/__init__.py",
+  "tests/python/fixtures/agmgd-bbd88a0-sessions.sql",
+  "tests/python/test_agents_mcp.py",
+  "tests/python/test_boundaries.py",
+  "tests/python/test_check_public.py",
+  "tests/python/test_cli.py",
+  "tests/python/test_config.py",
+  "tests/python/test_engine.py",
+  "tests/python/test_history.py",
+  "tests/python/test_host.py",
+  "tests/python/test_host_history.py",
+  "tests/python/test_make_public.py",
+  "tests/python/test_review.py",
+  "tests/python/test_store_compat.py",
+  "tests/python/test_summary.py",
+  "tests/python/test_tokens.py",
+  "tests/python/test_usage.py",
+  "tools/check_public.py",
+  "tools/make_public.py",
+  "loops/001-report.json"
+ ],
+ "decisions": [
+  "Said by the owner (2026-12-02): do with Agent Manager GD what was done with Second Brain GD and Archivist; the work happens in a private working repository and the public repository manager later receives one clean commit.",
+  "Said by the owner (2026-12-02): the cut is A, the headless engine with its MCP server; a terminal panel comes next.",
+  "Said by the owner (2026-12-02): the brand is manAIger; the repository is manager; the code calls it manager (package and command).",
+  "Said by the owner (2026-12-02): an index, a page on GitHub, tags, then the move to the public repository with a prepared first commit.",
+  "Settled by the build session, for the owner to revisit: prefix MANAGER_, default port 8730, tmux socket and data folder `manaiger`, MCP server name `manager`.",
+  "Deviation from the mission: a session's token is stricter than written. It cannot press keys nor change a level or permissions even on its own child; approvals stay the owner's, as in the source.",
+  "Deviation: seven MCP tools, not eight; list_experts left with the experts. restart_session keeps the source's rule (any ended session, in the caller's name).",
+  "Deviation: the MCP server started outside a session can do nothing without a session token; in the source it read the full token from the data folder.",
+  "The licence is written as MIT, the source's; the owner has not yet confirmed it for this repository.",
+  "The build session signed its commits with the model that did the work (Claude Opus 5.5); kept as it is in the private history."
+ ],
+ "tests": [
+  {
+   "command": "python3.12 -m unittest discover -s tests/python -t . (piloting session, clean environment, last build commit)",
+   "result": "passed",
+   "notes": "100 tests, 1 skipped (a real Claude Code run, only with MANAGER_TEST_CLAUDE_DIR)."
+  },
+  {
+   "command": "python3.13 -m unittest discover -s tests/python -t . (piloting session, clean environment)",
+   "result": "failed",
+   "notes": "100 run, 1 failure in this run: test_cli, the engine starts and answers /health. It passed six times alone afterwards. Earlier full runs on 3.13 (95 tests): 3 passed, 1 failed on a clock-dependent test. Timing-dependent tests are listed in remaining work."
+  },
+  {
+   "command": "CI on GitHub for commit 662c228 (95 tests): Python 3.10, 3.11, 3.12, 3.13 and gitleaks",
+   "result": "passed",
+   "notes": "Run 46886717323. The commits after it (public face, 100 tests) are checked by the CI run of the push that carries this report."
+  },
+  {
+   "command": "ruff check . ; mypy ; python3 tools/check_public.py",
+   "result": "passed",
+   "notes": "mypy covers the new modules only; the carried modules are ignored for now."
+  },
+  {
+   "command": "python3 tools/make_public.py <empty folder>",
+   "result": "passed",
+   "notes": "59 files written, check_public on the result finds nothing; a search for the working repository's name and machine paths in the result finds none after one transcript line was reworded."
+  },
+  {
+   "command": "Real use, build session: fresh clone, README commands, clean shell, own port, socket and folder (docs/validation-loop-001.md)",
+   "result": "passed",
+   "notes": "health, 401 without and with a wrong token, a shell session, tmux ls and attach, a session token starting a child, refused on a stranger and on /host."
+  },
+  {
+   "command": "Real use, piloting session: python3 -m manager with port 8742, socket mgr-pilot, a temporary folder; /health, 401, a session, tmux ls; MANAGER_PORT=8790",
+   "result": "passed",
+   "notes": "The engine refused 8790 with one line and exit 4."
+  },
+  {
+   "command": "The live Agent Manager GD before and after: /health on 8790, tmux -L agmgd ls (read only), git status of agent-manager-gd",
+   "result": "passed",
+   "notes": "Same sessions as before plus the build session itself; HEAD still bbd88a0, clean."
+  },
+  {
+   "command": "git clone https://github.com/sonixz/manager.git and the README quick start from it",
+   "result": "not_run",
+   "notes": "The public repository is empty until the owner's go; the run cloned the local repository."
+  },
+  {
+   "command": "A real Claude Code or Codex session started by the extracted engine, with its MCP server",
+   "result": "not_run",
+   "notes": "Out of scope without the owner's leave; stand-ins only. Whether Codex passes the session token to its MCP servers is unknown."
+  },
+  {
+   "command": "CI on a Dependabot pull request",
+   "result": "failed",
+   "notes": "Run 46886946870: the secret scan step could not read the pull request (a missing permission, no secret found). The job now asks for pull-requests: read; not yet seen green on a pull request."
+  }
+ ],
+ "blockers": [],
+ "remainingWork": [
+  "Three tests depend on timing and each failed once in several full runs on this machine (host history, a conversation marked seen once a minute, the start command's health wait); causes not proven.",
+  "No window: the engine is driven over HTTP and seen with tmux attach.",
+  "No real agent session was started by this engine; Codex and the session token untried.",
+  "A program in a session runs as the same user and can still read the token file; only Claude Code sessions get deny rules on it.",
+  "The carried modules are not type-checked.",
+  "The clone from the public repository and its Pages are untried until publication.",
+  "Parts left in the source and proposed for later loops: repositories and keys, experts, MCP catalog, vault, orchestrator, the Brain link."
+ ],
+ "recommendedNextSteps": [
+  "The owner reads the public tree and says go: one clean commit to sonixz/manager, Pages, topics, tag v0.1.0; confirms MIT.",
+  "Loop 002: a terminal panel, as Archivist has.",
+  "Try a real Claude Code session and a Codex session in the extracted engine, with the owner's leave.",
+  "Find the cause of the three timing-dependent tests."
+ ],
+ "reportedAt": "2026-12-02",
+ "submittedBy": "piloting session (Claude Fable 5.2); build by a child session (Claude Opus 5.5)"
+}

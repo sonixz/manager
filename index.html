@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>manAIger · your coding agents in a tmux server of their own</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta property="og:title" content="manAIger">
+<meta property="og:description" content="Coding-agent sessions in a tmux server of their own, a local API, and an MCP server through which an agent starts and steers agents of its own. Open source, local.">
+<meta name="description" content="manAIger (manager) is an open-source engine that runs Claude Code, Codex and shell sessions in a private tmux server on your machine, with a local API and an MCP server through which an agent can start and steer its own child sessions.">
+<style>
+  :root {
+    --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff;
+    --accent: #3b4f7a; --accent-ink: #ffffff; --wash: #eef1f7; --term: #1e1e1e; --term-ink: #e6e3dc;
+    --term-dim: #9a968d; --term-key: #a9bce6; --warn: #8a5a12; --warn-wash: #fbf3e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22;
+      --accent: #a9bce6; --accent-ink: #141a26; --wash: #1d2129; --term: #0f0f10; --term-ink: #e6e3dc;
+      --term-dim: #8d897f; --term-key: #a9bce6; --warn: #e2b872; --warn-wash: #2a2318;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  code, pre { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+  code { font-size: 0.92em; background: var(--wash); padding: 1px 5px; border-radius: 4px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+
+  header.top { border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; padding-top: 14px; padding-bottom: 14px; }
+  .mark { font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; margin-right: auto; }
+  .mark .ai { display: inline-block; color: var(--accent); background: var(--wash); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 0.3em; padding: 0 0.16em 0.04em; margin: 0 0.04em; }
+  nav a { color: var(--soft); text-decoration: none; font-size: 0.95rem; margin-right: 16px; }
+  nav a:last-child { margin-right: 0; }
+  nav a:hover { color: var(--accent); }
+
+  .hero { padding-top: 56px; padding-bottom: 28px; }
+  .eyebrow { font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin: 0 0 10px; }
+  h1 { font-size: clamp(2rem, 5.2vw, 3.2rem); line-height: 1.12; margin: 0 0 18px; letter-spacing: -0.015em; max-width: 17em; }
+  .lede { font-size: 1.15rem; color: var(--soft); max-width: 40em; margin: 0 0 24px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--accent); }
+  .btn.solid { background: var(--accent); color: var(--accent-ink); }
+  .btn.plain { color: var(--accent); }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; font-size: 0.88rem; color: var(--soft); }
+  .facts li { border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; background: var(--card); }
+
+  section { padding: 56px 0 8px; }
+  h2 { font-size: clamp(1.45rem, 3vw, 1.9rem); line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.01em; }
+  .sub { color: var(--soft); max-width: 44em; margin: 0 0 26px; }
+
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; padding: 0; margin: 0; list-style: none; counter-reset: step; }
+  .steps li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 16px; counter-increment: step; }
+  .steps li::before { content: counter(step); display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 50%; background: var(--wash); color: var(--accent); font-weight: 700; font-size: 0.9rem; margin-bottom: 10px; }
+  .steps h3 { margin: 0 0 6px; font-size: 1.08rem; }
+  .steps p { margin: 0; color: var(--soft); font-size: 0.97rem; }
+
+  pre.term { background: var(--term); color: var(--term-ink); border-radius: 10px; padding: 18px; margin: 0; overflow-x: auto; font-size: 0.86rem; line-height: 1.55; border: 1px solid var(--line); }
+  pre.term .p { color: var(--term-key); }
+  pre.term .d { color: var(--term-dim); }
+  .note { color: var(--soft); font-size: 0.92rem; margin-top: 10px; max-width: 46em; }
+
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; }
+  .panel h3 { margin: 0 0 10px; font-size: 1.08rem; }
+  .panel ul { margin: 0; padding-left: 1.1em; }
+  .panel li { margin: 0 0 8px; }
+  .panel li:last-child { margin-bottom: 0; }
+  .panel.not { background: var(--warn-wash); border-color: transparent; }
+  .panel.not h3 { color: var(--warn); }
+
+  .where { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+  .where a { display: block; height: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; text-decoration: none; color: inherit; }
+  .where a:hover, .where a:focus-visible { border-color: var(--accent); }
+  .where strong { display: block; color: var(--accent); margin-bottom: 2px; }
+  .where span { color: var(--soft); font-size: 0.93rem; }
+
+  footer { margin-top: 64px; border-top: 1px solid var(--line); color: var(--soft); font-size: 0.92rem; }
+  footer .wrap { padding-top: 22px; padding-bottom: 40px; }
+  footer p { margin: 0 0 6px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="#top" aria-label="manAIger">man<span class="ai">AI</span>ger</a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#start">Start</a>
+      <a href="devlog/index.html">Devlog</a>
+      <a href="https://github.com/sonixz/manager">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<div class="wrap hero">
+  <p class="eyebrow">Open source · local · first version</p>
+  <h1>Your coding agents, in a tmux server of their own.</h1>
+  <p class="lede">manAIger runs Claude Code, Codex and shell sessions on your machine, keeps them alive when you close
+  the terminal, tells you which one works, waits or is done, and lets an agent hand work to agents of its own,
+  within rules the engine itself enforces.</p>
+  <div class="actions">
+    <a class="btn solid" href="#start">Start it from a clone</a>
+    <a class="btn plain" href="https://github.com/sonixz/manager">Read the code</a>
+  </div>
+  <ul class="facts" aria-label="Where the project stands">
+    <li>Local only</li>
+    <li>Linux and WSL</li>
+    <li>No window yet</li>
+    <li>Python standard library only</li>
+    <li>100 tests, offline</li>
+    <li>MIT</li>
+  </ul>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <h2>An engine, a tmux server, and a door for agents</h2>
+    <p class="sub">It is the engine of a desktop app, Agent Manager GD, given a repository of its own. There is no
+    window in this version: you talk to it over HTTP and look at a session with <code>tmux attach</code>.</p>
+    <ol class="steps">
+      <li>
+        <h3>Sessions that stay</h3>
+        <p>Each session runs in a private tmux server (<code>tmux -L manaiger</code>), apart from your own tmux. Stop
+        the engine: the sessions keep running, and the next start finds them.</p>
+      </li>
+      <li>
+        <h3>One local API</h3>
+        <p>Start, send, press keys, set a permission level and file access, resume, fork, review the diff, wrap up,
+        archive. On 127.0.0.1, with a token. Your tools' own configuration is never changed.</p>
+      </li>
+      <li>
+        <h3>Agents that delegate</h3>
+        <p>Each agent gets an MCP server with seven tools: it can look at every session, start children, write to
+        them and wait for them. A child never gets more than its parent's level.</p>
+      </li>
+      <li>
+        <h3>Rules the engine keeps</h3>
+        <p>A session gets a token of its own, never the engine's. The engine checks every call: a session writes to
+        its own children only, and never presses keys or approves for anyone.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="moment">
+  <div class="wrap">
+    <h2>What a session's token can do, and what it cannot</h2>
+    <p class="sub">From a run on a fresh clone: <code>$T</code> is the engine's token, <code>$ST</code> the token a
+    program inside the session <code>2bd4e591</code> gets in its environment.</p>
+<pre class="term" aria-label="A real run against the engine"><span class="p">$</span> curl -s -H "Authorization: Bearer $T" -X POST http://127.0.0.1:8741/sessions \
+    -d '{"name": "First", "tool": "shell", "cwd": "~"}'
+<span class="d">{'id': '2bd4e591', 'name': 'First', 'tool': 'shell', 'state': 'running', 'parent': '', 'tmux': 'am_2bd4e591'}</span>
+
+<span class="p">$</span> curl -s -H "Authorization: Bearer $ST" -X POST http://127.0.0.1:8741/sessions \
+    -d '{"name": "Child", "tool": "shell"}'
+<span class="d">{'id': '2240cb14', 'name': 'Child', 'parent': '2bd4e591'}</span>
+
+<span class="p">$</span> curl -s -H "Authorization: Bearer $ST" -X POST http://127.0.0.1:8741/sessions/2bd4e591/send -d '{"text": "ls"}'
+{"error": "you may only write to sessions you started (start_session)"}
+
+<span class="p">$</span> curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $ST" http://127.0.0.1:8741/host
+403</pre>
+    <p class="note">The output is shortened to a few fields. The whole run, with <code>tmux ls</code>, attach, and the
+    sessions living on after the engine stops, is in
+    <a href="https://github.com/sonixz/manager/blob/main/docs/validation-loop-001.md">the validation transcript</a>.</p>
+  </div>
+</section>
+
+<section id="what">
+  <div class="wrap">
+    <h2>What is in the box, and what is not</h2>
+    <p class="sub">This page says what works today and nothing more.</p>
+    <div class="two">
+      <div class="panel">
+        <h3>It does</h3>
+        <ul>
+          <li>Run <strong>shells, Claude Code and Codex</strong> in a private tmux server, each launched with options
+          of that launch only: hooks, deny rules, a permission level, file access.</li>
+          <li>Tell each session's <strong>state</strong> from the agents' own hooks and from the screen: working,
+          waiting for an approval, waiting for you, done.</li>
+          <li>Keep their <strong>records</strong> in SQLite: groups, parents and children, conversations, summaries,
+          review comments. A database made by Agent Manager GD opens as it is.</li>
+          <li>Offer agents an <strong>MCP server</strong> with seven tools, and check every call they make with
+          their own session's token.</li>
+          <li>Read <strong>token usage</strong> from the tools' own logs, and memory and processor from
+          <code>/proc</code>.</li>
+        </ul>
+      </div>
+      <div class="panel not">
+        <h3>It does not, yet</h3>
+        <ul>
+          <li><strong>It is local only.</strong> It listens on 127.0.0.1 and refuses anything else. It is not
+          hardened for a network: do not put it behind a proxy.</li>
+          <li>It has <strong>no window</strong>: no panel, no web page. A terminal panel is the next step.</li>
+          <li>It runs on <strong>Linux and WSL</strong>; macOS and native Windows were not tried.</li>
+          <li>A program in a session runs as you and could still read the engine's token file; Claude Code sessions
+          get deny rules on it, Codex and shells do not.</li>
+          <li>It was tested with stand-ins for the agents; no real Claude Code or Codex session was started by this
+          version in its tests.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>Start it</h2>
+    <p class="sub">You need Linux or WSL, Python 3.10 or newer, tmux and git. Nothing to install: the package runs
+    from the checkout, with the standard library only.</p>
+<pre class="term"><span class="p">$</span> git clone https://github.com/sonixz/manager.git &amp;&amp; cd manager
+<span class="p">$</span> python3 -m manager             <span class="d"># the engine on 127.0.0.1:8730; Ctrl+C stops it</span>
+<span class="d"># in a second terminal, in the same folder:</span>
+<span class="p">$</span> python3 -m manager token       <span class="d"># the engine's token</span>
+<span class="p">$</span> curl -s -H "Authorization: Bearer $(python3 -m manager token)" http://127.0.0.1:8730/sessions</pre>
+    <p class="note">Then start a session with <code>POST /sessions</code> and look at it with
+    <code>tmux -L manaiger attach -t am_&lt;id&gt;</code>. If Agent Manager GD runs on the same machine, read
+    <a href="https://github.com/sonixz/manager#beside-agent-manager-gd">the README's section about it</a> first:
+    manAIger refuses that app's port, socket and folder, and you should never stop that app's tmux server.</p>
+  </div>
+</section>
+
+<section id="more">
+  <div class="wrap">
+    <h2>Read more</h2>
+    <p class="sub">The project is built in small loops, each with a mission, a real run and an account of what was
+    not checked.</p>
+    <ul class="where">
+      <li><a href="https://github.com/sonixz/manager#readme"><strong>README</strong><span>Start, the commands, the settings, the API in short.</span></a></li>
+      <li><a href="https://github.com/sonixz/manager/blob/main/STATUS.md"><strong>Status</strong><span>What is verified, and how; what is not.</span></a></li>
+      <li><a href="https://github.com/sonixz/manager/blob/main/ARCHITECTURE.md"><strong>Architecture</strong><span>The parts, three diagrams, the trade-offs.</span></a></li>
+      <li><a href="devlog/index.html"><strong>Devlog</strong><span>One page per loop: what was decided, built and tried.</span></a></li>
+      <li><a href="https://github.com/sonixz/manager/blob/main/SECURITY.md"><strong>Security</strong><span>Why it is local only, the tokens, how to report a fault.</span></a></li>
+      <li><a href="https://sonixz.github.io/archivist/"><strong>AIrchivist</strong><span>Its sibling: one memory for your agents, extracted the same way.</span></a></li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>manAIger is the engine of a desktop app, Agent Manager GD, given a repository of its own. The repository, the
+    package and the command are named <code>manager</code>.</p>
+    <p>MIT licence. No tracker, no script, no outside font on this page.</p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: tmux and git
+        run: sudo apt-get update && sudo apt-get install -y tmux git
+      - name: Development tools
+        run: python -m pip install ruff mypy
+      - name: Lint
+        run: ruff check .
+      - name: Format (files written in this repository; carried files keep the source's layout)
+        run: >-
+          ruff format --check manager/config.py manager/tokens.py manager/__main__.py tools
+          tests/python/test_config.py tests/python/test_cli.py tests/python/test_tokens.py
+          tests/python/test_store_compat.py tests/python/test_boundaries.py tests/python/test_check_public.py
+          tests/python/test_make_public.py
+      - name: Type check
+        run: mypy
+      - name: Tests
+        env:
+          MANAGER_HOST_SAMPLE: "off"
+        run: python -m unittest discover -s tests/python -t . -v
+      - name: Nothing private in the tracked files
+        run: python tools/check_public.py
+
+  secrets:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

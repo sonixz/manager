@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<title>manAIger</title>
+<style>.b{fill:#eef1f7;stroke:#bcc6db}.t{fill:#3b4f7a}@media (prefers-color-scheme: dark){.b{fill:#1d2129;stroke:#3d4a66}.t{fill:#a9bce6}}</style>
+<rect class="b" x="2" y="2" width="60" height="60" rx="13" stroke-width="2"/>
+<text class="t" x="24" y="47" text-anchor="middle" font-size="30" font-weight="700">AI</text>
+<text class="t" x="50" y="27" text-anchor="middle" font-size="21" font-weight="700">M</text>
+</svg>

@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "manager"
+version = "0.1.0"
+description = "manAIger: coding-agent sessions in a tmux server of their own, a local API and an MCP server for agents"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX :: Linux",
+]
+
+[project.urls]
+Homepage = "https://sonixz.github.io/manager/"
+Repository = "https://github.com/sonixz/manager"
+Devlog = "https://sonixz.github.io/manager/devlog/"
+Security = "https://github.com/sonixz/manager/blob/main/SECURITY.md"
+
+[project.scripts]
+manager = "manager.__main__:main"
+
+[tool.setuptools]
+packages = ["manager"]
+
+[tool.setuptools.package-data]
+manager = ["tmux.conf", "doctor.sh"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+# E501: the carried code keeps the source's long lines; E731, B008, B904: the source's style, kept as copied.
+ignore = ["E501", "E731", "B008", "B904"]
+
+[tool.ruff.lint.per-file-ignores]
+# carried tests: kept as they were copied (unused names in two of them)
+"tests/python/*" = ["F401", "F841", "E401", "E741", "B"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["manager", "tools"]
+ignore_missing_imports = true
+
+# The modules carried from agent-manager-gd are kept as they were copied: typing them is a later loop (BACKLOG.md).
+[[tool.mypy.overrides]]
+module = ["manager.api", "manager.sessions", "manager.store", "manager.tmux", "manager.hook", "manager.mcp_agents",
+          "manager.review", "manager.usage", "manager.host", "manager.host_history"]
+ignore_errors = true
