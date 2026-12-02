@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.11", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -32,7 +32,8 @@ jobs:
           tests/python/test_config.py tests/python/test_cli.py tests/python/test_tokens.py
           tests/python/test_store_compat.py tests/python/test_boundaries.py tests/python/test_check_public.py
           tests/python/test_make_public.py manager/client.py manager/panel tests/python/test_panel.py
-          tests/python/test_panel_command.py
+          tests/python/test_panel_command.py manager/engine.py tests/python/test_engine_process.py
+          tests/python/test_programs.py
       - name: Tests, without the panel's extra (the panel's own tests are skipped)
         env:
           MANAGER_HOST_SAMPLE: "off"
