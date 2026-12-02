@@ -218,7 +218,9 @@ class RealHistoryTest(unittest.TestCase):
         watch = host_history.Watch(os.path.join(self.tmp, "data", "h.sqlite3"), 1)
         self.sessions.host_watch = watch
         time.sleep(0.5)
-        t0 = int(time.time()) - 2   # its own seconds: WSL's wall clock steps back now and then, two readings could share one
+        # its own seconds, a minute back: WSL's wall clock steps back and forth by up to about 40 s (measured in Loop 002),
+        # so readings stamped « now » could be in the future of the question that follows, and left out of its answer
+        t0 = int(time.time()) - 60
         watch.tick(self.sessions.store.all(), self.tmux.sessions(), now=t0)
         time.sleep(1.2)
         got = watch.tick(self.sessions.store.all(), self.tmux.sessions(), now=t0 + 1)
@@ -238,12 +240,12 @@ class RealHistoryTest(unittest.TestCase):
             by = {s["id"]: s for s in rep["sessions"]}
             self.assertGreater(by[busy["id"]]["cpu"], 0.5)
             self.assertGreater(by[busy["id"]]["bytes"], 0)
-            self.assertGreater(by[busy["id"]]["created"], time.time() - 60)
+            self.assertGreater(by[busy["id"]]["created"], time.time() - 300)
             self.assertEqual(by[busy["id"]]["tool"], "shell")
             self.assertEqual(rep["history"]["interval"], 1)
             self.assertEqual(rep["history"]["readings"], 2)
             self.assertGreaterEqual(rep["processors"], 1)
-            hist = get("/host/history?seconds=60&points=60")
+            hist = get("/host/history?seconds=600&points=600")
             self.assertEqual(sorted(s["name"] for s in hist["sessions"]), ["Busy", "Quiet"])
             self.assertEqual(sum(hist["readings"]), 2)
             self.assertGreater(max(x for x in hist["used"] if x is not None), 0)

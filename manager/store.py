@@ -145,8 +145,11 @@ class Store:
         """Records a conversation id for a session; True when it is new."""
         if not conversation:
             return False
-        now = time.time()
         with closing(self._db()) as db, db:
+            # never before the session's latest one: the wall clock can step back (WSL), and the order of last_seen is
+            # what tells a session's last conversation (Loop 002)
+            latest = db.execute("SELECT MAX(last_seen) FROM conversations WHERE session_id = ?", (sid,)).fetchone()[0]
+            now = max(time.time(), float(latest or 0) + 0.001)
             cur = db.execute("UPDATE conversations SET last_seen = ? WHERE session_id = ? AND conversation = ?",
                              (now, sid, conversation))
             if cur.rowcount:

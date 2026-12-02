@@ -265,6 +265,36 @@ class EngineTest(unittest.TestCase):
             self.sessions.store.touch_conversation = touch
         self.assertEqual(self.sessions.last_conversation(s["id"]), "conv-2")
 
+    def test_the_age_of_the_last_hook_is_read_on_the_monotonic_clock(self):
+        # Loop 002, with a real Claude Code session: under WSL the wall clock stepped forward by about 36 s, and an
+        # agent at work showed « idle, stopped (interrupted?) » for a moment. The hook writes both clocks.
+        s = self.sessions.create("c", "shell", self.tmp)
+        rec = {**self.sessions.store.get(s["id"]), "tool": "claude"}
+        state = os.path.join(self.tmp, "state", s["id"] + ".json")
+        os.makedirs(os.path.dirname(state), exist_ok=True)
+        with open(state, "w") as f:  # a hook a moment ago, by the monotonic clock; a minute ago, by a wall clock that stepped
+            json.dump({"state": "working", "time": time.time() - 60, "mono": time.monotonic() - 1, "tool": "claude"}, f)
+        self.assertEqual(self.sessions.describe(rec)["activity"], "working")
+        with open(state, "w") as f:  # truly a minute ago, without « esc to interrupt » on screen: a turn that ended unsaid
+            json.dump({"state": "working", "time": time.time(), "mono": time.monotonic() - 60, "tool": "claude"}, f)
+        self.assertEqual((self.sessions.describe(rec)["activity"], self.sessions.describe(rec)["message"]),
+                         ("idle", "stopped (interrupted?)"))
+
+    def test_the_last_conversation_stays_the_last_when_the_wall_clock_steps_back(self):
+        import manager.store as store_module
+        s = self.sessions.create("c", "shell", self.tmp)
+        real = store_module.time.time
+        clock = iter([real(), real() - 40, real() - 40])  # conv-1, then conv-2 after a step back of 40 s, then conv-2 again
+        store_module.time.time = lambda: next(clock)
+        try:
+            self.sessions.store.touch_conversation(s["id"], "claude", "conv-1")
+            self.sessions.store.touch_conversation(s["id"], "claude", "conv-2")
+            self.assertEqual(self.sessions.last_conversation(s["id"]), "conv-2")
+            self.sessions.store.touch_conversation(s["id"], "claude", "conv-2")
+            self.assertEqual(self.sessions.last_conversation(s["id"]), "conv-2")
+        finally:
+            store_module.time.time = real
+
     def run_hook(self, sid, tool, payload):
         import subprocess, sys
         from manager.sessions import HOOK
