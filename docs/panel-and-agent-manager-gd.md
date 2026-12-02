@@ -94,7 +94,38 @@ Cloud machines and sandboxes, repositories and deploy keys, experts, the MCP cat
 voice and dictation, the Second Brain, the orchestrator (`main.gd:1056-1690`, `2985-6700`). They stay in Agent Manager
 GD; each may come back in a loop of its own.
 
-## 2. A real terminal beside the tree: three ways
+## 2. Neighbours: other open-source managers of agent sessions in a terminal
+
+Read on 2026-12-02 from their public READMEs, docs and, where a fact needed it, their source. They are neighbours to
+learn from: ideas and patterns only; no code of theirs is copied into manAIger. Agent Manager GD stays the first
+reference.
+
+| Project | Layout and navigation | How typing reaches the agent | Links and copy | tmux | Licence |
+|---|---|---|---|---|---|
+| **agent-manager** by wainmann, <https://github.com/wainmann/agent-manager> (Go, Bubble Tea) | A session tree on the left (project folders that fold and reorder, rows dragged by a handle), the selected session beside it; the divider moves (`ctrl+]`); a full-screen list layout in its settings; `A` is a full-screen `tmux attach` | Enter or `→` « focuses the session in place (keys go to the agent, list stays) »; `←` comes back only when the caret is at the start of the agent's prompt; Ctrl+Q (or Ctrl+\\) always comes back and cannot be left unbound; a quick prompt bar on `space` types a line without focusing | A drag in the focused pane copies; a setting gives the terminal's own selection back; `y` copies the newest reply; a click opens a link; links found from OSC 8, a URL pattern, and a URL that reaches the right edge followed onto the next row; only `http`, `https` and `file` are opened | A private server (`-L agentmgr`), sessions `am_<id>`, which outlive the manager; a worktree per agent if asked | Apache-2.0 |
+| **claude-squad**, <https://github.com/smtg-ai/claude-squad> (Go) | A list, and on the right a preview and a diff in tabs | Enter attaches full screen; Ctrl+Q comes back | not described | The default tmux server; exact-match targets (`-t=name`); a worktree and a branch per session | AGPL-3.0 |
+| **agent-deck**, <https://github.com/asheshgoplani/agent-deck> (Go, Bubble Tea) | A list and a preview with a divider that moves; groups | Enter attaches full screen; Ctrl+Q comes back; a switcher inside sessions is off by default so as not to take an agent's keys | Shift+drag for the terminal's selection; keys copy the last answer, the visible pane « links included », a code block; system clipboard or OSC 52 | The default server unless a socket is set; output also read through tmux's control mode | MIT |
+| **tmux-agent-sidebar**, <https://github.com/hiroppy/tmux-agent-sidebar> (Rust, a tmux plugin) | A sidebar pane inside the person's own tmux (`prefix+e`); `j`/`k`, Enter goes to the agent's pane, Esc comes back | The agent's pane is a real tmux pane: no proxy for the keys | — | The person's tmux | MIT |
+| **Agent of Empires**, <https://github.com/njbrake/agent-of-empires> (Rust) | A TUI over « plain tmux sessions you can tmux attach to » (layout not confirmed) | attach; Ctrl+B D comes back | a module for links in the TUI | sessions that outlive the TUI; worktrees; sandboxes | MIT |
+| **CCManager**, <https://github.com/kbwo/ccmanager> | A menu of sessions with Busy, Waiting or Idle | a session opens full screen; Ctrl+E comes back | — | no tmux: its own terminals | MIT |
+
+What they teach, for the two panes:
+
+- **A focused session is a real pane, and one key always comes back.** agent-manager and the tmux sidebar both put
+  the agent in a pane that takes every key; agent-manager keeps one return key that can never be unbound and refuses
+  return keys that collide with Tab, Enter or Escape. manAIger does the same with Ctrl+Space.
+- **Most tools use Ctrl+Q to come back**, after a full-screen attach. manAIger keeps Ctrl+Space: a NUL byte no agent
+  uses and no terminal swallows for flow control; the click also moves the focus.
+- **Links:** follow a URL that reaches the right edge onto the next row, and open only `http` and `https` (from
+  agent-manager); agent-deck copies « the visible pane, links included ». manAIger joins wrapped links and opens only
+  `http` and `https`.
+- **Exact-match targets** (`-t =name`, from claude-squad): a session name never picks another one by prefix.
+- **A private tmux server** (agent-manager, and manAIger since its first loop) keeps the agents away from the person's
+  own tmux and a stray `kill-server`.
+- **Later, not in this loop:** a quick prompt bar that types a line without focusing (agent-manager), copy keys for
+  the last answer or a code block (agent-deck), a movable divider.
+
+## 3. A real terminal beside the tree: three ways
 
 What the owner asks for is the terminal of Agent Manager GD: typing straight into the session, colours and full-screen
 programs (Claude Code's menus), copy and paste, scrollback, and a narrow tree beside it. Three ways were weighed.
@@ -134,7 +165,7 @@ What A costs, and how it is held:
 - **A switch is a new attach** (about a tenth of a second, measured in the tests), where Agent Manager GD keeps one
   terminal per session alive.
 
-## 3. What Loop 003 builds, from this study
+## 4. What Loop 003 builds, from this study
 
 - Two panes, always: the tree on the left, the selected session on the right, live (A above); Ctrl+Space between
   them; the tree can be hidden at 80 columns (the session pane takes the whole width) and comes back with Ctrl+Space.
