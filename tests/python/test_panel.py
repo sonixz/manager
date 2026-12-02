@@ -297,6 +297,82 @@ class PanelTest(unittest.IsolatedAsyncioTestCase):
             await self.see(app, pilot, "start: no such folder", "not-a-folder")
             self.assertEqual(self.s.list(), [])
 
+    def own_path(self):
+        """This test's PATH and HOME: tmux, a shell, and a folder of its own; no claude and no codex."""
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        saved = {k: os.environ.get(k) for k in ("PATH", "HOME")}
+
+        def restore():
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+        self.addCleanup(restore)
+        tmux_dir = os.path.dirname(shutil.which("tmux"))
+        os.environ["PATH"] = os.pathsep.join(dict.fromkeys([bin_dir, tmux_dir, "/usr/bin", "/bin"]))
+        os.environ["HOME"] = self.tmp
+        if shutil.which("claude") or shutil.which("codex"):
+            self.skipTest("claude or codex is in a system folder of this machine")
+        return bin_dir
+
+    async def test_a_session_screen_says_it_is_a_view_and_passes_the_menu_keys(self):
+        lead, child, notes = self.made()
+        app = self.panel()
+        async with app.run_test(size=self.SIZE) as pilot:
+            await self.see(app, pilot, "Notes")
+            await pilot.press("enter")  # Notes, the first row
+            await self.see(app, pilot, "A view, not its terminal: a attaches", "Passed to it:", "k: Escape")
+            self.assertIsInstance(app.screen, SessionScreen)
+            # digits, Enter and an arrow reach the shell through the engine's keys route
+            await pilot.press("1", "2", "3", "left", "2", "enter")
+            await self.until(pilot, lambda: "1223" in self.s.preview(notes["id"], 10), what="the keys at the prompt")
+            await self.see(app, pilot, "1223")
+            # while a line is typed, the same keys are the field's: nothing passes twice
+            await pilot.press("t")
+            for ch in "echo 321":
+                await pilot.press(ch if ch != " " else "space")
+            await pilot.press("enter")
+            await self.until(pilot, lambda: "echo 321" in self.s.preview(notes["id"], 10), what="the line")
+            self.assertNotIn("3213", self.s.preview(notes["id"], 10))
+            self.assertNotIn("echo 3211", self.s.preview(notes["id"], 10))
+            await pilot.press("escape", "escape")  # the field, then back
+            await self.see(app, pilot, "Backend (2)")
+
+    async def test_a_tool_that_is_not_installed_is_marked_and_refused_with_how_to_get_it(self):
+        self.own_path()
+        app = self.panel()
+        async with app.run_test(size=(100, 30)) as pilot:
+            await self.see(app, pilot, "No session yet")
+            await pilot.press("n")
+            await self.see(app, pilot, "Start a session")
+            dialog = app.screen
+            self.assertIsInstance(dialog, NewSession)
+            await self.until(pilot, lambda: dialog.tools.get("claude", {}).get("installed") is False, what="tools read")
+            for ch in "Agent":
+                await pilot.press(ch)
+            dialog.query_one("#tool").value = "claude"
+            await self.see(app, pilot, "Claude Code · not installed", "not installed: install it with: curl")
+            await pilot.press("enter")
+            await self.see(app, pilot, "Claude Code is not installed here", "install.sh")
+            self.assertEqual(self.s.list(), [])
+            self.assertEqual(self.tmux.sessions(), {})
+
+    async def test_a_program_that_ended_reads_ended_with_its_status(self):
+        bin_dir = self.own_path()
+        with open(os.path.join(bin_dir, "codex"), "w") as f:
+            f.write("#!/bin/sh\nexit 3\n")
+        os.chmod(os.path.join(bin_dir, "codex"), 0o755)
+        quits = self.s.create("Quits", "codex", self.work)
+        app = self.panel()
+        async with app.run_test(size=self.SIZE) as pilot:
+            await self.see(app, pilot, "Quits", "✕ ended 3", gone=("working",))
+            await pilot.press("enter")
+            await self.see(app, pilot, "its program has ended", "exit status 3", "r starts it again")
+            self.assertEqual(self.s.get(quits["id"])["exit_status"], 3)
+
     async def test_the_theme_switches_and_is_kept(self):
         app = Panel(self.client, home=self.home, here=self.work, refresh_s=0.3)
         async with app.run_test(size=self.SIZE) as pilot:

@@ -9,8 +9,9 @@ import os
 from ..client import Client
 
 
-def run(client: Client, home: str, here: str | None = None) -> int:
+def run(client: Client, home: str, here: str | None = None, said: str = "") -> int:
+    """`said`: a line to show once the panel is open (the engine it started for you)."""
     from .app import Panel
 
-    Panel(client, home=home, here=here or os.getcwd()).run()
+    Panel(client, home=home, here=here or os.getcwd(), said=said).run()
     return 0

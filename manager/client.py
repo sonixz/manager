@@ -64,7 +64,8 @@ class Client:
     def health(self) -> dict[str, Any]:
         return dict(self.call("GET", "/health", timeout=2.0))
 
-    def tools(self) -> dict[str, str]:
+    def tools(self) -> dict[str, Any]:
+        """Each tool: {"label", "program", "installed", "install"} (since 0.2.1)."""
         return dict(self.call("GET", "/tools"))
 
     def tree(self) -> dict[str, Any]:

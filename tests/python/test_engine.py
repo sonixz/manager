@@ -21,8 +21,18 @@ class EngineTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="manager-test-")
         self.tmux = Tmux("manager-test", tmpdir=self.tmp)
         self.sessions = Sessions(Store(os.path.join(self.tmp, "s.sqlite3")), self.tmux, self.tmp)
+        # Loop 002a: the engine starts a tool only when its program is found; stand-ins, as no real agent runs here
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_dir)
+        for tool in ("claude", "codex"):
+            with open(os.path.join(bin_dir, tool), "w") as f:
+                f.write("#!/bin/sh\nexec sleep 60\n")
+            os.chmod(os.path.join(bin_dir, tool), 0o755)
+        self.old_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = bin_dir + os.pathsep + self.old_path
 
     def tearDown(self):
+        os.environ["PATH"] = self.old_path
         self.tmux.kill_server()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -351,7 +361,7 @@ class EngineTest(unittest.TestCase):
 
     def test_the_owner_changes_a_level_and_it_applies_on_the_same_conversation(self):
         relaunched = []
-        self.sessions.tmux.respawn = lambda name, cwd, cmd: relaunched.append(cmd)
+        self.sessions.tmux.respawn = lambda name, cwd, cmd, **kw: relaunched.append(cmd)
         lead = self.sessions.create("Lead", "shell", self.tmp)
         kid = self.sessions.create("Kid", "shell", self.tmp, parent=lead["id"], level="auto")
         for x in (lead, kid):
@@ -399,7 +409,7 @@ class EngineTest(unittest.TestCase):
 
     def test_the_owner_enables_git_push_for_one_session(self):
         relaunched = []
-        self.sessions.tmux.respawn = lambda name, cwd, cmd: relaunched.append(cmd)
+        self.sessions.tmux.respawn = lambda name, cwd, cmd, **kw: relaunched.append(cmd)
         orch = self.sessions.create("Orchestrator", "shell", self.tmp, role="orchestrator")
         worker = self.sessions.create("Worker", "shell", self.tmp, parent=orch["id"])
         mine = self.sessions.create("Mine", "shell", self.tmp)
@@ -434,7 +444,7 @@ class EngineTest(unittest.TestCase):
 
     def test_file_access_presets_fill_the_native_settings(self):
         relaunched = []
-        self.sessions.tmux.respawn = lambda name, cwd, cmd: relaunched.append(cmd)
+        self.sessions.tmux.respawn = lambda name, cwd, cmd, **kw: relaunched.append(cmd)
         extra, docs = tempfile.mkdtemp(prefix="manager-extra-"), tempfile.mkdtemp(prefix="manager-docs-")  # outside its data
         for d in (extra, docs):
             self.addCleanup(shutil.rmtree, d, True)
@@ -479,7 +489,7 @@ class EngineTest(unittest.TestCase):
     def test_claude_codes_own_sandbox_is_offered_only_when_it_can_run(self):
         from unittest import mock
         import manager.sessions as es
-        self.sessions.tmux.respawn = lambda name, cwd, cmd: None
+        self.sessions.tmux.respawn = lambda name, cwd, cmd, **kw: None
         lead = self.sessions.create("Lead", "shell", self.tmp)
         self.as_claude(lead["id"])
         self.run_hook(lead["id"], "claude", {"hook_event_name": "SessionStart"})

@@ -23,6 +23,7 @@ class TmuxSession:
     width: int
     height: int
     activity: float = 0.0
+    dead_status: str = ""   # the exit status of a pane whose program ended ('' while it runs, or for a signal)
 
 
 class Tmux:
@@ -34,9 +35,12 @@ class Tmux:
             self.env["TMUX_TMPDIR"] = tmpdir
         self.env.pop("TMUX", None)
 
-    def run(self, *args: str, check: bool = True) -> str:
+    def run(self, *args: str, check: bool = True, path: str | None = None) -> str:
+        """`path`: the PATH of this tmux call. tmux gives a pane it spawns the PATH of the client that asked (not
+        the session's -e PATH), so a new or respawned pane gets this one (Loop 002a)."""
+        env = self.env if path is None else {**self.env, "PATH": path}
         out = subprocess.run([self.binary, "-L", self.socket, "-f", CONF, *args], capture_output=True, text=True,
-                             encoding="utf-8", errors="replace", env=self.env, timeout=10)
+                             encoding="utf-8", errors="replace", env=env, timeout=10)
         if check and out.returncode != 0:
             raise RuntimeError(f"tmux {args[0]}: {out.stderr.strip() or out.returncode}")
         return out.stdout
@@ -57,14 +61,18 @@ class Tmux:
         # History for the wheel (tmux keeps it, the terminal shows tmux's screen): set before the pane exists. In the
         # same tmux call as the session: a server without a session exits at once, and a session asked a moment
         # later found it dying (« server exited unexpectedly », the first session of a fresh server, under load).
-        start = ["start-server", ";", "set-option", "-g", "history-limit", "50000", ";"]
+        # remain-on-exit for every pane, also in this same call (Loop 002a): a program that ends at once (not found,
+        # exit 127) left no pane, and took down a server that had no other session, before the per-session option below
+        start = ["start-server", ";", "set-option", "-g", "history-limit", "50000", ";",
+                 "set-option", "-g", "remain-on-exit", "on", ";"]
+        path = (env or {}).get("PATH")
         try:
-            self.run(*start, *args)
+            self.run(*start, *args, path=path)
         except RuntimeError as e:
             if "server" not in str(e):  # « server exited unexpectedly », « lost server », « no server running »
                 raise
             time.sleep(0.2)
-            self.run(*start, *args)
+            self.run(*start, *args, path=path)
         # a program's « copy to clipboard » (OSC 52) reaches the terminal attached through tmux
         self.run("set-option", "-s", "set-clipboard", "on")
         self.run("set-option", "-s", "terminal-features[90]", "*:clipboard")
@@ -76,7 +84,7 @@ class Tmux:
 
     def sessions(self) -> dict[str, TmuxSession]:
         fmt = ("#{session_name}\t#{session_created}\t#{session_attached}\t#{pane_dead}\t#{pane_pid}\t"
-               "#{pane_current_command}\t#{window_width}\t#{window_height}\t#{window_activity}")
+               "#{pane_current_command}\t#{window_width}\t#{window_height}\t#{window_activity}\t#{pane_dead_status}")
         try:
             out = self.run("list-panes", "-a", "-F", fmt, check=True)
         except RuntimeError:  # no server yet
@@ -87,7 +95,8 @@ class Tmux:
             if len(p) < 8 or not p[0].startswith(PREFIX) or p[0] in found:
                 continue
             found[p[0]] = TmuxSession(p[0], int(p[1] or 0), int(p[2] or 0), p[3] == "1", int(p[4] or 0), p[5],
-                                      int(p[6] or 0), int(p[7] or 0), float(p[8] or 0) if len(p) > 8 else 0.0)
+                                      int(p[6] or 0), int(p[7] or 0), float(p[8] or 0) if len(p) > 8 else 0.0,
+                                      p[9] if len(p) > 9 else "")
         return found
 
     def capture(self, name: str, lines: int = 40) -> str:
@@ -125,11 +134,11 @@ class Tmux:
     def kill(self, name: str) -> None:
         self.run("kill-session", "-t", name, check=False)
 
-    def respawn(self, name: str, cwd: str, command: list[str]) -> None:
+    def respawn(self, name: str, cwd: str, command: list[str], path: str | None = None) -> None:
         args = ["respawn-pane", "-k", "-t", name, "-c", cwd]
         if command:
             args.append(" ".join(_shell_quote(c) for c in command))
-        self.run(*args)
+        self.run(*args, path=path)
 
     def kill_server(self) -> None:
         self.run("kill-server", check=False)

@@ -64,6 +64,7 @@ DataTable { height: 1fr; margin: 0 1; background: $surface; }
 #said.shown { display: block; }
 #screen-box { height: 1fr; margin: 0 1; border: round $foreground 35%; padding: 0 1; }
 #screen { height: auto; }
+#view-note { height: auto; margin: 0 1; padding: 0 1; color: $text-muted; }
 #line { margin: 0 1; display: none; }
 #line.shown { display: block; }
 ModalScreen { align: center middle; background: $background 60%; }
@@ -187,7 +188,7 @@ class NewSession(ModalScreen["dict[str, Any] | None"]):
     def __init__(
         self,
         here: str,
-        tools: dict[str, str],
+        tools: dict[str, dict[str, Any]],
         groups: list[str],
         parents: list[tuple[str, str]],
         group: str = "",
@@ -198,7 +199,7 @@ class NewSession(ModalScreen["dict[str, Any] | None"]):
         self.group_name, self.parent_id = group, parent
 
     def compose(self) -> ComposeResult:
-        tools = [(label, key) for key, label in self.tools.items()] or [("Shell", "shell")]
+        tools = [(view.tool_option(info), key) for key, info in self.tools.items()] or [("Shell", "shell")]
         default_tool = "shell" if "shell" in self.tools else tools[0][1]
         with VerticalScroll(classes="dialog"):
             yield Static("Start a session", classes="dialog-title")
@@ -208,6 +209,7 @@ class NewSession(ModalScreen["dict[str, Any] | None"]):
             with Horizontal(classes="row tight"):
                 yield Static("Tool", classes="label")
                 yield Select(tools, value=default_tool, allow_blank=False, id="tool")
+            yield Static("", classes="hint", id="tool-hint")
             with Horizontal(classes="row tight"):
                 yield Static("Folder", classes="label")
                 yield Input(value=view.folder(self.here), id="folder")
@@ -232,6 +234,40 @@ class NewSession(ModalScreen["dict[str, Any] | None"]):
 
     def on_mount(self) -> None:
         self.query_one("#name", Input).focus()
+        self.show_tool_hint()
+        self.read_tools()
+
+    @work(thread=True)
+    def read_tools(self) -> None:
+        """Asked again at each opening: a tool installed since the panel opened is offered at once."""
+        try:
+            tools = view.tool_info(self.app.client.tools())  # type: ignore[attr-defined]
+        except EngineError:
+            return
+        self.app.call_from_thread(self.set_tools, tools)
+
+    def set_tools(self, tools: dict[str, dict[str, Any]]) -> None:
+        if not tools or tools == self.tools:
+            return
+        self.tools = tools
+        select = self.query_one("#tool", Select)
+        chosen = select.value
+        select.set_options([(view.tool_option(info), key) for key, info in tools.items()])
+        if chosen in tools:
+            select.value = chosen
+        self.show_tool_hint()
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "tool":
+            self.show_tool_hint()
+
+    def show_tool_hint(self) -> None:
+        """Under the tool: how to get it, when it is not installed where the engine looks."""
+        info = self.tools.get(str(self.query_one("#tool", Select).value)) or {}
+        hint = self.query_one("#tool-hint", Static)
+        missing = bool(info) and not info.get("installed", True)
+        hint.update(Text(view.cut(f"not installed: {info.get('install', '')}", 200) if missing else ""))
+        hint.display = missing
 
     def on_input_submitted(self, _event: Input.Submitted) -> None:
         self.action_create()
@@ -356,10 +392,10 @@ class PanelScreen(Screen):
             self._keys = offered
             self.refresh_bindings()
 
-    def state_cell(self, state: str) -> Text:
+    def state_cell(self, state: str, session: dict[str, Any] | None = None) -> Text:
         colour = self.app.get_css_variables().get(STATE_COLOURS.get(state, ""), "")
         return Text(
-            view.STATE_MARKS.get(state, state),
+            view.state_mark(state, session),
             style=colour if colour.startswith("#") else ("dim" if state in ("idle", "archived") else ""),
         )
 
@@ -524,7 +560,7 @@ class SessionsScreen(PanelScreen):
         tool = view.TOOL_LABELS.get(str(s.get("tool")), str(s.get("tool_label") or s.get("tool")))
         return [
             Text(view.name_cell(r)),
-            self.state_cell(state),
+            self.state_cell(state, s),
             Text(view.cut(tool, view.TOOL_ROOM)),
             Text(view.shortened(view.folder(str(s.get("cwd", ""))), self._room), style="dim"),
         ]
@@ -644,8 +680,12 @@ class SessionsScreen(PanelScreen):
 # ---------------------------------------------------------------------- one session
 class SessionScreen(PanelScreen):
     NAME = "Session"
+    AUTO_FOCUS = None  # nothing takes the keys: the arrows go to the session, not to a scroll
     BINDINGS = [
         ALL_KEYS,
+        # Loop 002a: these go straight to the session, through the engine's keys route (only keys it allows), so that
+        # an agent's menu is answered without attaching. Escape stays « back » here: k sends one to the session.
+        *[Binding(key, f"pass_key('{sent}')", sent, show=False) for key, sent in view.PASSED_KEYS],
         Binding("escape", "back", "Back"),
         Binding("t", "type", "Type a line"),
         Binding("k", "key", "Send a key"),
@@ -667,6 +707,7 @@ class SessionScreen(PanelScreen):
         yield Static("", id="said")
         with VerticalScroll(id="screen-box"):
             yield Static("", id="screen")
+        yield Static("", id="view-note")
         yield Input(placeholder="a line for the session; Enter sends it, Escape closes this field", id="line")
         yield Footer()
 
@@ -681,7 +722,7 @@ class SessionScreen(PanelScreen):
         head = Text()
         head.append(str(s.get("name", "")), style="bold")
         head.append("  ")
-        head.append_text(self.state_cell(state))
+        head.append_text(self.state_cell(state, s))
         tool = view.TOOL_LABELS.get(str(s.get("tool")), str(s.get("tool")))
         head.append(f"  {tool} · {view.folder(str(s.get('cwd', '')))} · tmux {s.get('tmux', '')}")
         self.query_one("#head", Static).update(head)
@@ -697,7 +738,14 @@ class SessionScreen(PanelScreen):
         while shown and not shown[-1].strip():
             shown.pop()
         self.query_one("#screen", Static).update(Text("\n".join(shown[-room:]) if shown else "(an empty screen)"))
+        note = view.VIEW_NOTE if s.get("state") == "running" else view.VIEW_NOTE_ENDED
+        width = max(20, self.app.size.width - 6)
+        self.query_one("#view-note", Static).update(Text("\n".join(view.cut(n, width) for n in note).rstrip("\n")))
         self.sync_keys()
+
+    def on_mount(self) -> None:
+        self.query_one("#screen-box").can_focus = False
+        super().on_mount()
 
     def failed(self, error: Exception) -> None:
         if isinstance(error, EngineError) and error.status == 404:
@@ -715,6 +763,8 @@ class SessionScreen(PanelScreen):
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         s = self.session
+        if action == "pass_key":  # never while a line is being typed: its letters and Enter are the field's
+            return bool(s and s.get("state") == "running") and not self.query_one("#line", Input).has_focus
         if action in ("type", "key", "attach", "stop"):
             return bool(s and s.get("state") == "running")
         if action in ("restart", "archive"):
@@ -741,6 +791,9 @@ class SessionScreen(PanelScreen):
         if text:
             self.act(lambda: self.client.send(self.sid, text), lambda _o: self.notify("Sent."), "send")
 
+    def action_pass_key(self, key: str) -> None:
+        self.act(lambda: self.client.keys(self.sid, [key]), lambda _o: self.reload(), "key")
+
     def action_key(self) -> None:
         def chosen(key: str | None) -> None:
             if key:
@@ -764,13 +817,15 @@ class Panel(App):
         refresh_s: float = 2.0,
         light: bool | None = None,
         attach_runner: Callable[[list[str], dict[str, str]], Any] | None = None,
+        said: str = "",
     ) -> None:
         """`light` forces a theme for this opening (the pictures); without it the panel opens with the theme chosen
         the last time. `attach_runner` replaces the program that attaches (the tests)."""
         super().__init__()
         self.client, self.home, self.here, self.refresh_s = client, home, here or os.getcwd(), refresh_s
         self._light, self.attach_runner = light, attach_runner
-        self.tools: dict[str, str] = dict(view.TOOL_LABELS)
+        self.tools: dict[str, dict[str, Any]] = view.tool_info(dict(view.TOOL_LABELS))
+        self.said = said
 
     @property
     def preferences_path(self) -> str:
@@ -789,11 +844,13 @@ class Panel(App):
             self.theme = THEMES[1] if self._light else THEMES[0]
         self.push_screen(SessionsScreen())
         self.read_tools()
+        if self.said:
+            self.notify(self.said[:1].upper() + self.said[1:] + ".", timeout=12)
 
     @work(thread=True)
     def read_tools(self) -> None:
         try:
-            tools = self.client.tools()
+            tools = view.tool_info(self.client.tools())
         except EngineError:
             return
         self.call_from_thread(setattr, self, "tools", tools)

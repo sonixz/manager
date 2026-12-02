@@ -21,6 +21,55 @@ TOOLS = {
     "codex": {"label": "Codex", "command": ["codex"]},
     "shell": {"label": "Shell", "command": []},
 }
+# Loop 002a: how to get a tool's program, said when it is not found. The engine never installs anything.
+INSTALL = {
+    "claude": "install it with: curl -fsSL https://claude.ai/install.sh | bash, then run claude once in a terminal "
+              "to log in",
+    "codex": "install it as Codex's own instructions say, then run codex once in a terminal to log in",
+}
+# Looked in after the PATH: Claude Code's installer puts its program there, and a fresh login adds the folder to the
+# PATH only if it existed already (so the engine of a shell opened before the install would not see it).
+EXTRA_BIN = ("~/.local/bin",)
+EXIT_MEANING = {0: "it ended by itself", 126: "its program could not be run", 127: "its program was not found",
+                130: "interrupted (Ctrl+C)"}
+
+
+def session_path() -> str:
+    """The PATH a session gets: the engine's own, then the folders of EXTRA_BIN that exist and are not in it."""
+    parts = [p for p in os.environ.get("PATH", os.defpath).split(os.pathsep) if p]
+    for d in EXTRA_BIN:
+        d = os.path.expanduser(d)
+        if os.path.isdir(d) and d not in parts:
+            parts.append(d)
+    return os.pathsep.join(parts)
+
+
+def find_program(tool: str) -> str | None:
+    """Where the tool's program is, looked up now (a program installed after the engine started is found); a shell
+    session runs the default shell, always there."""
+    program = (TOOLS.get(tool) or {}).get("command", [])
+    if not program:
+        return os.environ.get("SHELL") or "/bin/sh"
+    return shutil.which(program[0], path=session_path())
+
+
+def tools_status() -> dict:
+    """GET /tools: each tool, its program and whether it is installed where the engine looks."""
+    out = {}
+    for key, t in TOOLS.items():
+        out[key] = {"label": t["label"], "program": (t["command"] or ["(the default shell)"])[0],
+                    "installed": find_program(key) is not None, "install": INSTALL.get(key, "")}
+    return out
+
+
+def need_program(tool: str) -> None:
+    """Refuses, in one sentence, a tool whose program is not found: a session of it would only show a dead pane."""
+    if find_program(tool) is None:
+        program = TOOLS[tool]["command"][0]
+        raise ValueError(f"{TOOLS[tool]['label']} is not installed here: no program « {program} » on the engine's PATH "
+                         f"or in {', '.join(EXTRA_BIN)}; {INSTALL.get(tool, 'install it')}, then start the session again")
+
+
 NAME_OK = re.compile(r"^[^\x00-\x1f]{1,60}$")
 WIN_PATH = re.compile(r"^([A-Za-z]):[\\/](.*)$")
 WSL_UNC = re.compile(r"^[\\/]{2}wsl(?:\.localhost|\$)[\\/][^\\/]+(?:[\\/](.*))?$", re.I)  # \\wsl.localhost\Ubuntu\home\x
@@ -511,7 +560,10 @@ class Sessions:
         """The variables a session's tmux session starts with. Called each time the tmux session is made: its token is
         new each time (the one before stops working). Never the engine's full token."""
         env = {"MANAGER_SESSION": sid, "MANAGER_HOME": self.home, "MANAGER_PORT": str(self.port),
-               "MANAGER_SESSION_TOKEN": self.tokens.issue(sid)}
+               "MANAGER_SESSION_TOKEN": self.tokens.issue(sid),
+               # Loop 002a: the PATH where the engine found the program (tmux.py also calls tmux with it: a pane
+               # gets the PATH of the tmux client that made it)
+               "PATH": session_path()}
         return env
 
     _branches: dict = {}
@@ -561,6 +613,7 @@ class Sessions:
                os_sandbox: bool = False, first: str = "") -> dict:
         if tool not in TOOLS:
             raise ValueError(f"unknown tool: {tool}")
+        need_program(tool)   # before any record or tmux session: nothing is left of a refused start
         if not NAME_OK.match(name or ""):
             raise ValueError("a name of 1 to 60 characters")
         cwd = os.path.expanduser(host_path((cwd or "~").strip()))
@@ -666,6 +719,9 @@ class Sessions:
                 self._conv_seen[key] = now
                 self.store.touch_conversation(rec["id"], rec["tool"], hs["conversation"])
         activity, message = self.activity(rec, t, hs) if state == "running" else (state, "")
+        exit_status = int(t.dead_status) if t is not None and t.pane_dead and t.dead_status.isdigit() else None
+        if exit_status is not None:   # Loop 002a: « ended », with what its status means
+            message = f"exit status {exit_status}" + (f": {EXIT_MEANING[exit_status]}" if exit_status in EXIT_MEANING else "")
         if rec.get("archived"):
             state, activity = "archived", "archived"
         elif rec["id"] in self._wrapping and state == "running":
@@ -688,6 +744,7 @@ class Sessions:
                 "os_sandbox": bool(rec.get("os_sandbox")),
                 "remote_control": bool(rec.get("remote_control")),
                 "branch": self.branch(rec["cwd"]),
+                "exit_status": exit_status,
                 "tmux": self.tmux_name(rec["id"]), "attached": bool(t and t.attached),
                 "command": t.pane_command if t else ""}
 
@@ -815,6 +872,7 @@ class Sessions:
         """Starts the tool again in the same session (fresh conversation); recreates the tmux session if it is gone."""
         self._revived.pop(sid, None)   # started again by the owner: no longer « brought back by » a session
         d = self.get(sid)
+        need_program(d["tool"])
         cmd = self.command_for(d)
         try:
             os.remove(os.path.join(self.home, "state", sid + ".json"))
@@ -823,7 +881,7 @@ class Sessions:
         if d["state"] == "missing":
             self.tmux.new_session(d["tmux"], d["cwd"], cmd, env=self.session_env(sid))
         else:
-            self.tmux.respawn(d["tmux"], d["cwd"], cmd)
+            self.tmux.respawn(d["tmux"], d["cwd"], cmd, path=session_path())
         return self.get(sid)
 
     def stop(self, sid: str) -> dict:
@@ -849,6 +907,7 @@ class Sessions:
         return convs[0]["conversation"] if convs else ""
 
     def _launch(self, d: dict, cmd: list[str]) -> None:
+        need_program(d["tool"])
         try:
             os.remove(os.path.join(self.home, "state", d["id"] + ".json"))
         except OSError:
@@ -856,7 +915,7 @@ class Sessions:
         if d["state"] in ("missing", "archived") or d["tmux"] not in self.tmux.sessions():
             self.tmux.new_session(d["tmux"], d["cwd"], cmd, env=self.session_env(d["id"]))
         else:
-            self.tmux.respawn(d["tmux"], d["cwd"], cmd)
+            self.tmux.respawn(d["tmux"], d["cwd"], cmd, path=session_path())
 
     def resume(self, sid: str, conversation: str = "") -> dict:
         """Starts the session again on its own conversation (the latest one unless told), so no context is lost."""

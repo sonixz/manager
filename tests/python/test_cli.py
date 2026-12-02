@@ -113,12 +113,25 @@ class CliTest(unittest.TestCase):
                         health = json.loads(r.read())
                 except OSError:
                     time.sleep(0.2)
-            self.assertEqual(health, {"ok": True, "version": manager.__version__})
+            self.assertEqual({k: v for k, v in health.items() if k != "instance"}, {"ok": True, "version": manager.__version__})
+            with open(os.path.join(self.tmp, "data", "runtime", "engine.json")) as f:
+                record = json.load(f)
+            self.assertEqual((record["pid"], record["port"], record["instance"]), (proc.pid, self.port, health["instance"]))
             token = self.run_manager("token")
             self.assertEqual(token.returncode, 0)
             self.assertGreaterEqual(len(token.stdout.strip()), 40)
             path = os.path.join(self.tmp, "data", "runtime", "api_token")
             self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
+            # an engine in the foreground is known to status and stopped by stop, by its record
+            status = self.run_manager("status")
+            self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+            self.assertIn(f"running: pid {proc.pid}, port {self.port}", status.stdout)
+            stopped = self.run_manager("stop")
+            self.assertEqual(stopped.returncode, 0, stopped.stderr)
+            self.assertIn(f"stopped the engine (pid {proc.pid}", stopped.stdout)
+            self.assertEqual(proc.wait(timeout=10), 0)
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, "data", "runtime", "engine.json")))
+            self.assertEqual(self.run_manager("status").returncode, 7)
         finally:
             proc.terminate()  # the process this test started, by its own handle
             proc.wait(timeout=10)

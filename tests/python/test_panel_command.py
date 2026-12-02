@@ -55,14 +55,13 @@ class PanelCommandTest(unittest.TestCase):
     def test_without_the_library_it_says_how_to_install_it(self):
         self.one_line(self.run_code(NO_TEXTUAL + MAIN), 6, "Textual", 'pip install "manager[panel]"')
 
-    def test_without_an_engine_it_says_how_to_start_one(self):
-        self.one_line(self.run_code(FAKE_TEXTUAL + MAIN), 7, "no engine has started", "python3 -m manager")
-        os.makedirs(os.path.join(self.tmp, "data", "runtime"))
-        with open(os.path.join(self.tmp, "data", "runtime", "api_token"), "w") as f:
-            f.write("a-token-of-an-engine-that-is-not-running\n")
-        out = self.run_code(FAKE_TEXTUAL + MAIN)
-        self.one_line(out, 7, "no engine answers", f"127.0.0.1:{self.port}", "python3 -m manager")
-        self.assertNotIn("a-token-of", out.stderr)
+    def test_a_port_held_by_something_else_is_not_taken_for_an_engine(self):
+        # something listens on the port and never answers: the panel neither uses it nor starts an engine there
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", self.port))
+            s.listen(1)
+            self.one_line(self.run_code(FAKE_TEXTUAL + MAIN), 7, f"port {self.port} answers", "not as an engine")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "data", "runtime", "engine.json")))
 
     def test_the_engine_and_the_plain_commands_import_no_interface_library(self):
         code = (

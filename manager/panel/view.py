@@ -15,7 +15,7 @@ STATE_MARKS = {
     "wrapping": "◐ wrapping",
     "done": "✓ done",
     "idle": "○ idle",
-    "exited": "✕ exited",
+    "exited": "✕ ended",
     "missing": "✕ missing",
     "archived": "· archived",
 }
@@ -31,6 +31,31 @@ STATE_WORDS = {
     "archived": "archived",
 }
 TOOL_LABELS = {"shell": "Shell", "claude": "Claude Code", "codex": "Codex"}
+
+
+def tool_info(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """GET /tools as {tool: {label, installed, install}}; an engine before 0.2.1 answered {tool: label} only."""
+    out: dict[str, dict[str, Any]] = {}
+    for key, v in raw.items():
+        if isinstance(v, dict):
+            out[str(key)] = {"label": str(v.get("label") or key), "installed": bool(v.get("installed", True)),
+                             "install": str(v.get("install") or "")}  # fmt: skip
+        else:
+            out[str(key)] = {"label": str(v), "installed": True, "install": ""}
+    return out
+
+
+def tool_option(info: dict[str, Any]) -> str:
+    return info["label"] + ("" if info["installed"] else " · not installed")
+
+
+def state_mark(state: str, session: dict[str, Any] | None = None) -> str:
+    """The state's mark in the list; an ended program shows its exit status when tmux kept it."""
+    status = (session or {}).get("exit_status")
+    if state == "exited" and isinstance(status, int):
+        return f"✕ ended {status}"
+    return STATE_MARKS.get(state, state)
+
 
 # What the engine accepts (manager/sessions.py): the panel offers these, the engine still checks them.
 LEVELS = [
@@ -62,6 +87,26 @@ KEYS = [
     ("2", "2"),
     ("3", "3"),
 ]
+
+# Loop 002a: on a session's screen, these keys go straight to the session (Textual's name, the engine's name). All are
+# in the engine's allowed list; Escape is not here (it goes back): k sends it.
+PASSED_KEYS = [
+    ("up", "Up"),
+    ("down", "Down"),
+    ("left", "Left"),
+    ("right", "Right"),
+    ("enter", "Enter"),
+    ("tab", "Tab"),
+    ("shift+tab", "BTab"),
+    ("1", "1"),
+    ("2", "2"),
+    ("3", "3"),
+]
+VIEW_NOTE = (
+    "A view, not its terminal: a attaches (Ctrl+B, D comes back) · t types a line",
+    "Passed to it: ↑ ↓ ← → Enter Tab Shift+Tab 1 2 3 · k: Escape and other keys",
+)
+VIEW_NOTE_ENDED = ("A view of its last screen: its program has ended · r starts it again", "")
 
 NAME_ROOM, STATE_ROOM, TOOL_ROOM = 26, 11, 11
 

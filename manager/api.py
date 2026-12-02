@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__ as VERSION
-from .sessions import TOOLS, Sessions
+from .sessions import Sessions, tools_status
 
 
 def load_token(home: str) -> str:
@@ -64,7 +64,7 @@ def make_handler(sessions: Sessions, token: str):
             its children), write to its own children, bring back a session that has ended. The rule is checked here,
             in the engine, whatever the client. Everything else is the owner's (the full token)."""
             if parts == ["tools"] and method == "GET":
-                return self._reply(200, {k: v["label"] for k, v in TOOLS.items()})
+                return self._reply(200, tools_status())
             if parts == ["sessions"] and method == "GET":
                 return self._reply(200, {"sessions": sessions.list()})
             if parts == ["sessions"] and method == "POST":
@@ -109,7 +109,8 @@ def make_handler(sessions: Sessions, token: str):
             url = urlparse(self.path)
             parts = [p for p in url.path.split("/") if p]
             if parts == ["health"]:
-                return self._reply(200, {"ok": True, "version": VERSION})
+                # the instance id tells this engine from another one on the same port (manager status, stop)
+                return self._reply(200, {"ok": True, "version": VERSION, "instance": getattr(sessions, "instance", "")})
             me = self._caller()
             if me is None:
                 return self._reply(401, {"error": "unauthorised"})
@@ -117,7 +118,7 @@ def make_handler(sessions: Sessions, token: str):
                 if me:   # a session's own token
                     return self._as_session(method, parts, url, me)
                 if parts == ["tools"] and method == "GET":
-                    return self._reply(200, {k: v["label"] for k, v in TOOLS.items()})
+                    return self._reply(200, tools_status())
                 if parts == ["sessions"] and method == "GET":
                     return self._reply(200, {"sessions": sessions.list()})
                 if parts == ["host"] and method == "GET":  # the engine room: memory, disk, what each session weighs
