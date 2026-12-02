@@ -196,7 +196,7 @@ class Layout:
         """Copies a link every way there is here; says which worked."""
         done = []
         if self.ok("set-buffer", "-w", "--", url):
-            done.append("the tmux buffer and your terminal's clipboard (OSC 52, if the terminal allows it)")
+            done.append("the tmux buffer and the terminal's clipboard (OSC 52)")
         clip = shutil.which("clip.exe")
         if clip:
             try:
@@ -210,7 +210,7 @@ class Layout:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(url + "\n")
-            done.append(path)
+            done.append("runtime/link.txt in the data folder")
         except OSError:
             pass
         return done

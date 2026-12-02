@@ -81,7 +81,7 @@ class Links(ModalScreen[None]):
     def on_option_list_option_selected(self, _event: OptionList.OptionSelected) -> None:
         url = self.chosen()
         done = self.panes.copy(url, self.home)
-        self.app.notify("Copied to " + "; ".join(done) + "." if done else "Nothing could take it.", timeout=10)
+        self.app.notify("Copied: " + " · ".join(done) + "." if done else "Nothing could take it.", timeout=8)
         self.dismiss(None)
 
     def action_open(self) -> None:
