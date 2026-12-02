@@ -463,7 +463,7 @@ class PanelScreen(Screen):
             )
 
     def archived(self, _out: Any) -> None:
-        self.notify("Archived.")
+        self.notify("Archived.", timeout=8)
 
     def action_restart(self) -> None:
         s = self.selected_session()

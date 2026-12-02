@@ -109,7 +109,7 @@
 <main id="top">
 
 <div class="wrap hero">
-  <p class="eyebrow">Open source · local · version 0.2.1</p>
+  <p class="eyebrow">Open source · local · version 0.3.0</p>
   <h1>Your coding agents, in a tmux server of their own.</h1>
   <p class="lede">manAIger runs Claude Code, Codex and shell sessions on your machine, keeps them alive when you close
   the terminal, tells you which one works, waits or is done, and lets an agent hand work to agents of its own,
@@ -121,9 +121,9 @@
   <ul class="facts" aria-label="Where the project stands">
     <li>Local only</li>
     <li>Linux and WSL</li>
-    <li>A panel in the terminal</li>
+    <li>A panel in the terminal, in two panes</li>
     <li>Engine: Python standard library only</li>
-    <li>132 tests, offline</li>
+    <li>150 tests, offline</li>
     <li>MIT</li>
   </ul>
 </div>
@@ -163,29 +163,27 @@
   <div class="wrap">
     <h2>The panel</h2>
     <p class="sub"><code>manager panel</code> is the one command: it starts the engine in the background when none
-    runs, and shows the sessions as a tree, by group, each child under its parent, with its state, tool and folder.
-    Enter opens a session's screen, a view of its last lines: the arrows, Enter, Tab and 1 to 3 go straight to it, so
-    an agent's menu is answered there; <code>t</code> types a line, <code>a</code> attaches the real terminal and
-    Ctrl+B, D comes back, <code>n</code> starts a session. It is an optional extra: the engine does not need it.</p>
+    runs, and shows two panes, as Agent Manager GD's window does. On the left, the sessions as a narrow tree, by group,
+    each child under its parent, with a mark for its state and tool. On the right, the session the cursor is on, as
+    its real terminal: Enter, and everything you type reaches the agent; <strong>Ctrl+Space</strong> takes you back to
+    the tree, and it is always shown at the bottom. <code>l</code> lists the links on a session's screen and copies one
+    whole. It is an optional extra: the engine does not need it.</p>
     <figure>
-      <div class="shot"><picture>
-        <source srcset="devlog/img/loop-002a-sessions.png" media="(prefers-color-scheme: dark)">
-        <img src="devlog/img/loop-002a-sessions-light.png" width="1238" height="782"
-          alt="The panel's list: a shell, a group Backend with a Claude Code session at work, a shell child under it and a session waiting for approval, a group Docs with a Codex session and a Claude Code session done.">
-      </picture></div>
-      <figcaption>The list at 100 × 30. The panel, the engine and the shells are real; « Claude Code » and « Codex »
-      here are stand-ins that print a screen, their states written as their hooks would.</figcaption>
+      <div class="shot"><img src="devlog/img/loop-003-b-approval.png" width="1482" height="928"
+        alt="The two panes: on the left a tree with one Claude Code session waiting for approval; on the right the real Claude Code session asks whether to create hello.txt; the bottom line says one session waits and shows Ctrl+Space."></div>
+      <figcaption>A real Claude Code session, level ask, in an empty folder: the prompt was typed in its pane, and
+      the approval is answered there with Enter. The bottom line counts the sessions waiting for you.</figcaption>
     </figure>
     <div class="gallery">
       <figure>
-        <div class="shot"><img loading="lazy" src="devlog/img/loop-002a-approval.png" width="1238" height="782"
-          alt="A session that waits for approval; under its screen, a line says it is a view, that a attaches and which keys are passed to it."></div>
-        <figcaption>One session: its last lines, and under them what is passed to it and how to attach.</figcaption>
+        <div class="shot"><img loading="lazy" src="devlog/img/loop-003-vim.png" width="1482" height="879"
+          alt="The two panes: a shell session on the right runs vim, with a line typed in it."></div>
+        <figcaption>A full-screen program in the session pane: vim, typed into as in any terminal.</figcaption>
       </figure>
       <figure>
-        <div class="shot"><img loading="lazy" src="devlog/img/loop-002a-missing-tool.png" width="1238" height="782"
-          alt="The dialog that starts a session, with Codex chosen and marked not installed, and how to get it."></div>
-        <figcaption>Start a session: n, a name, Enter. A tool that is not installed is marked, with how to get it.</figcaption>
+        <div class="shot"><img loading="lazy" src="devlog/img/loop-003-links.png" width="1482" height="879"
+          alt="A dialog lists a long link from the session's screen, whole, with Enter to copy it."></div>
+        <figcaption>l: the links on the screen, a long one whole. Enter copies it: tmux, your clipboard, a file.</figcaption>
       </figure>
     </div>
   </div>
@@ -242,13 +240,14 @@
         <ul>
           <li><strong>It is local only.</strong> It listens on 127.0.0.1 and refuses anything else. It is not
           hardened for a network: do not put it behind a proxy.</li>
-          <li>The panel shows a session's last lines <strong>as text</strong>, without colours; for the real
-          terminal it hands over to <code>tmux attach</code>. No web page.</li>
+          <li>The panel is <strong>in the terminal only</strong>: two panes in tmux, no web page and no window of
+          its own. Inside the session pane, Ctrl+B is tmux's prefix, as when you attach by hand.</li>
           <li>It runs on <strong>Linux and WSL</strong>; macOS and native Windows were not tried.</li>
           <li>A program in a session runs as you and could still read the engine's token file; Claude Code sessions
           get deny rules on it, Codex and shells do not.</li>
-          <li>Its tests use stand-ins for the agents. <strong>One real Claude Code session</strong> was run, once:
-          it listed, started a shell child, wrote to it, and was refused on a stranger. No real Codex session yet.</li>
+          <li>Its tests use stand-ins for the agents. <strong>Real Claude Code sessions</strong> were run twice: one
+          listed, started a shell child, wrote to it, and was refused on a stranger; one was answered in the panel's
+          session pane. No real Codex session yet.</li>
         </ul>
       </div>
     </div>
@@ -268,7 +267,8 @@
     <p class="note">The agents are optional: a shell needs nothing more. For Claude Code, install it with
     <code>curl -fsSL https://claude.ai/install.sh | bash</code>, then run <code>claude</code> once in a plain terminal
     to log in, before starting it from the panel; Codex the same way, with its own instructions. manAIger never installs
-    a tool nor logs in for you. Quitting the panel leaves the engine and the sessions running:
+    a tool nor logs in for you. In the panel, Enter goes into a session and Ctrl+Space comes back to the tree.
+    Quitting the panel leaves the engine and the sessions running:
     <code>manager status</code> tells, <code>manager stop</code> stops the engine. Without the panel,
     <code>python3 -m manager</code> runs the engine in the foreground, with the standard library only, and its API
     answers <code>curl</code>. If Agent Manager GD runs on the same machine, read

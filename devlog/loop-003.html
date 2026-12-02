@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 003 · Two panes: the tree, and the session itself · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 003 · 2026-12-02</p>
+<h1>Two panes: the tree, and the session itself</h1>
+<p class="meta">manAIger 0.3.0: the panel laid out like Agent Manager GD's window, with the selected session's real
+terminal beside the tree.</p>
+
+<h2>What started it</h2>
+<p>The owner used 0.2.1 on another machine, logged in to Claude Code, and found the panel not good enough:</p>
+<ul>
+<li>a word typed into a Claude Code session never appeared: the session's screen was a view, and letters were the
+panel's keys;</li>
+<li>they expected Agent Manager GD's layout: a small list of sessions on the left, the session itself beside it;</li>
+<li>copying a login link out of a session was painful;</li>
+<li>they asked that Agent Manager GD's functions and navigation be checked properly, and the panel judged against
+them.</li>
+</ul>
+<div class="card">
+<p><strong>2026-12-02 · The owner asked</strong>, through the session that pilots the loops (no words of the owner
+are quoted here):</p>
+<ul>
+<li>two panes, always;</li>
+<li>typing that goes to the session;</li>
+<li>a real terminal on the right;</li>
+<li>links that can be copied or opened;</li>
+<li>a study first, with the neighbouring open-source projects, agent-manager by wainmann first among them.</li>
+</ul>
+<p>How to put the terminal there was left to this loop to propose: it is marked proposed in the mission.</p>
+</div>
+
+<h2>The study</h2>
+<p><a href="https://github.com/sonixz/manager/blob/main/docs/panel-and-agent-manager-gd.md">docs/panel-and-agent-manager-gd.md</a>
+reads Agent Manager GD's window at <code>bbd88a0</code>, file by file:</p>
+<ul>
+<li>its sidebar of 312 pixels, the groups, the cards and their marks, the right-click menu;</li>
+<li>its terminal, libghostty-vt drawing <code>tmux attach</code> in a pty, where every key goes to the session but
+Ctrl+Shift shortcuts;</li>
+<li>its copy and paste, its shortcuts and its start.</li>
+</ul>
+<p>Each function sits beside what the panel of 0.2.1 did and the gap. Each gap is marked for this loop, for later, or
+out (cloud machines, repositories, experts, the vault, voice, the Brain, the orchestrator).</p>
+<p>The study also reads six neighbours, from their public pages. They are named with their address and licence, as
+ideas to learn from: no code is copied.</p>
+<ul>
+<li><a href="https://github.com/wainmann/agent-manager">agent-manager</a> by wainmann (Apache-2.0), first, as the owner
+asked;</li>
+<li>claude-squad, agent-deck, tmux-agent-sidebar, Agent of Empires and CCManager.</li>
+</ul>
+<p>What they taught:</p>
+<ul>
+<li>a focused session is a real pane with one key that always comes back;</li>
+<li>a link cut at the right edge is followed onto the next row, and only <code>http</code> and <code>https</code> are
+opened;</li>
+<li>exact-match tmux targets;</li>
+<li>a private tmux server.</li>
+</ul>
+
+<h2>Three ways to put a terminal beside the tree</h2>
+<div class="wrap"><table>
+<tr><th>Way</th><th>For</th><th>Against</th></tr>
+<tr><td><strong>The panel inside tmux</strong>: a session of its own with the tree's pane and a pane attached to the
+selected session</td><td>The fidelity of tmux and of the person's own terminal; no new dependency; tests with
+<code>send-keys</code> and <code>capture-pane</code></td><td>The panel runs tmux commands on the engine's server; one key
+is taken (Ctrl+Space); Ctrl+B is tmux's prefix inside</td></tr>
+<tr><td>A terminal emulator inside Textual, fed by <code>tmux attach</code> in a pty</td><td>One program</td><td>A new
+library; every byte parsed and drawn by Python; the hardest program to draw (Claude Code) drawn by the least tried
+code</td></tr>
+<tr><td>tmux's control mode</td><td>No new library</td><td>A large protocol, and an emulator is still needed</td></tr>
+</table></div>
+<p>The first was chosen. A prototype on a test socket showed the three things it rests on:</p>
+<ul>
+<li>a nested client attaches to another session of the same server;</li>
+<li>a key table of the panel's own lets Ctrl+Space move the focus and every other key through;</li>
+<li><code>switch-client</code> moves the nested client to another session in 6 ms.</li>
+</ul>
+
+<h2>Two panes</h2>
+<figure>
+<div class="shot"><img src="img/loop-003-b-approval.png" width="1482" height="928" alt="The two panes: the tree with one Claude Code session waiting for approval; on the right, Claude Code asks whether to create hello.txt; the bottom line counts one session waiting and shows Ctrl+Space."></div>
+<figcaption>A real Claude Code session, level ask, in an empty folder, made in the panel's dialog. Its trust menu, the
+prompt and this approval were all answered in its pane, by keys typed in the terminal.</figcaption>
+</figure>
+<p><code>manager panel</code> makes a tmux session of its own, <code>panel-&lt;pid&gt;</code>, on the engine's server:</p>
+<ul>
+<li><strong>On the left,</strong> the tree (Textual, about 30 columns).</li>
+<li><strong>On the right,</strong> a small program that attaches to the session the cursor is on.</li>
+<li><strong>The person's terminal</strong> attaches to that panel session; closing the terminal ends it, and so does
+<code>q</code>. The engine and the sessions stay.</li>
+<li><strong>The keys:</strong> Enter on a session puts the focus there, and from then on everything typed reaches the
+agent: letters, Enter, Escape, arrows, Ctrl keys, a paste. Ctrl+Space comes back. The bottom line always shows it,
+with the session shown and how many sessions wait for you.</li>
+</ul>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-003-vim.png" width="1482" height="879" alt="vim running in the session pane, with a line typed in it."></div>
+<figcaption>A full-screen program in the session pane: vim, typed into and saved.</figcaption>
+</figure>
+
+<h2>Links</h2>
+<figure>
+<div class="shot"><img loading="lazy" src="img/loop-003-links.png" width="1482" height="879" alt="A dialog lists a long link from the session's screen, whole."></div>
+<figcaption>l lists the links on the screen, the newest first: a long one comes whole, and Enter copies it.</figcaption>
+</figure>
+<ul>
+<li><strong>Found whole:</strong> tmux joins the lines it wrapped itself (<code>capture-pane -J</code>). A link that a
+program cut at the right edge is followed onto the next row.</li>
+<li><strong>Copied:</strong> into tmux's buffer and the terminal's clipboard (OSC 52), into the Windows clipboard
+(<code>clip.exe</code>) under WSL, and always into <code>runtime/link.txt</code> in the data folder.</li>
+<li><strong>Opened:</strong> <code>o</code> opens it with <code>wslview</code> or <code>xdg-open</code> when one is
+there, <code>http</code> and <code>https</code> only.</li>
+</ul>
+
+<h2>The tree</h2>
+<p>Each row has a mark for its state (● ◆ ✓ ○ ✕), its tool (✻ Claude Code, ◎ Codex, ❯ shell), and <code>?</code> or
+<code>!</code> for a session that asks before every change or never asks. A group folds (← →) and counts the sessions
+waiting. From the study, the cheap things Agent Manager GD has and 0.2.1 had not:</p>
+<ul>
+<li>rename (<code>e</code>);</li>
+<li>move to a group or a new one (<code>g</code>);</li>
+<li>resume on its latest conversation or one chosen (<code>u</code>);</li>
+<li>fork (<code>f</code>);</li>
+<li>wrap-up (<code>w</code>);</li>
+<li>remove (<code>d</code>, asks).</li>
+</ul>
+<p>At 80 columns the session pane keeps 49 columns; <code>z</code> gives it the whole width.</p>
+
+<h2>What went wrong on the way</h2>
+<ul>
+<li><strong>Targets.</strong> <code>set-option -t =name</code> reads <code>=name</code> as a pane and finds no session:
+a session's options take <code>=name:</code>. <code>capture-pane</code> and <code>display-message</code> the same.</li>
+<li><strong>A name Textual already uses.</strong> The tree's own <code>layout</code> property hid Textual's, and the
+screen could not be laid out. It became <code>panes</code>.</li>
+<li><strong>Too early.</strong> <code>destroy-unattached</code> set before anyone attached ended the panel session at
+once; it is set by the attach command itself.</li>
+<li><strong>The right edge.</strong> A line that tmux joined is longer than the width, so the first rule followed a
+link onto the shell's prompt. What counts is where the link's last row ends.</li>
+<li><strong>A slip of the builder.</strong> One command that wrote this loop's transcript page ran pieces of it in the
+shell and made an empty <code>.venv</code> in the clone. It was found at once, checked to be that empty folder, and
+removed; nothing else was touched.</li>
+</ul>
+
+<h2>Choices made</h2>
+<ul>
+<li><strong>Ctrl+Space</strong> for the focus: a byte no agent uses, on every keyboard layout. Most neighbours use
+Ctrl+Q after a full-screen attach; here the tree stays on screen, and the click also moves the focus.</li>
+<li><strong>Ctrl+B stays tmux's prefix</strong> inside the session pane, as when attaching by hand: the engine's
+sessions are not changed for the panel.</li>
+<li><strong>The right pane follows the cursor</strong> once it rests for 0.12 s, so holding ↓ does not switch at every
+row.</li>
+<li><strong>The one screen of 0.2</strong> stays behind <code>manager panel --one-screen</code>, and is used when the
+panel is not started from a terminal.</li>
+</ul>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th class="num">Count</th></tr>
+<tr><td>At the end of Loop 002a</td><td class="num">132</td></tr>
+<tr><td>Two panes in a real terminal: <code>manager panel</code> typed in a pane of a test tmux server. It checks:
+<ul>
+<li>typing, Escape, ↑, Ctrl+C and a paste reach the session shown and nothing else;</li>
+<li>Ctrl+Space, and the tree's keys never reaching the session;</li>
+<li>the switch, timed;</li>
+<li>a link of 207 characters copied whole;</li>
+<li>a stopped session said in its pane;</li>
+<li><code>q</code>, and closing the terminal;</li>
+<li>80 columns;</li>
+<li>every tmux command written down by a <code>tmux</code> first on the PATH, each with the engine's socket.</li>
+</ul></td><td class="num">2</td></tr>
+<tr><td>The tree against a real engine, with Textual's pilot: the pane follows the cursor and Enter gives it the keys;
+rename, move to a new group, fold, remove; stop, restart, resume, fork, wrap-up, archive; links copied; the dialog
+keeps the installed tools</td><td class="num">5</td></tr>
+<tr><td>Without Textual or tmux: links (joined, followed at the edge, not followed past it, schemes, order), opening
+only web links, the panel session's name and attach, the engine's record naming its tmux server, no bare tmux in the
+panel's sources, the tree's lines, the status line, the pane's words</td><td class="num">11</td></tr>
+<tr><td><strong>Total, offline</strong>, passing on Python 3.12 and 3.13, with the panel's extra and without it</td><td class="num"><strong>150</strong></td></tr>
+</table></div>
+<p>The run in a real terminal is <a href="https://github.com/sonixz/manager/blob/main/docs/run-loop-003.md">docs/run-loop-003.md</a>.
+A fresh clone, <code>pip install ".[panel]"</code>, then <code>manager panel</code>:</p>
+<ul>
+<li>the two panes were on screen 0.78 s after the command, the engine's start included;</li>
+<li>vim ran in the session pane;</li>
+<li>a second shell was shown with ↑;</li>
+<li>a long link was copied with <code>l</code> and Enter;</li>
+<li>the tree was hidden and brought back;</li>
+<li>a session was stopped;</li>
+<li><code>q</code> left the engine and the sessions running.</li>
+</ul>
+<p>Then the real Claude Code session above.</p>
+
+<h2>What is left, and what was not tried</h2>
+<ul>
+<li>Not tried in a real terminal: the mouse's drag to copy and its wheel, OSC 52 reaching a clipboard,
+<code>clip.exe</code> and <code>wslview</code> (not on the machine where this was built), and a terminal that takes
+Ctrl+Space.</li>
+<li>Ctrl+Space cannot be changed yet. Ctrl+B is typed twice to reach the program.</li>
+<li>From the study, for later, in no order the owner has set:
+  <ul>
+  <li>a queue of the sessions waiting;</li>
+  <li>a session's level after its start;</li>
+  <li>review, history and usage;</li>
+  <li>group order and defaults;</li>
+  <li>drag and drop;</li>
+  <li>a grid;</li>
+  <li>a palette;</li>
+  <li>a quick prompt bar.</li>
+  </ul></li>
+<li>Python 3.14: CI only here. No real Codex session yet. macOS and native Windows were not tried.</li>
+</ul>
+
+<h2>Next</h2>
+<p>Not decided yet: the owner chooses. The <a href="https://github.com/sonixz/manager/blob/main/BACKLOG.md">backlog</a>
+lists what is left, in order.</p>
+</main>
+</body>
+</html>

@@ -1,13 +1,53 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 002a, 2026-12-02.
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 003, 2026-12-02.
 
 ## In one line
 
-Version 0.2.1: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.3.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 agents' MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an
-optional extra, which starts the engine itself when none runs. One real Claude Code session has been run by the
-engine.
+optional extra:
+- It starts the engine itself when none runs.
+- Since this loop it is laid out like Agent Manager GD's window: a narrow tree of sessions on the left, and the
+  selected session's real terminal on the right, where what is typed reaches the agent.
+
+Real Claude Code sessions have been run twice:
+- by the engine (Loop 002);
+- in the panel's session pane, answered there (Loop 003).
+
+## Verified in Loop 003
+
+After the owner's use of 0.2.1 (2026-12-02):
+- the panel's session screen was a view, so a word typed into Claude Code went nowhere;
+- the layout of Agent Manager GD was expected;
+- a login link was painful to copy.
+
+The study behind the design is [docs/panel-and-agent-manager-gd.md](docs/panel-and-agent-manager-gd.md); the run in
+a real terminal is [docs/run-loop-003.md](docs/run-loop-003.md).
+
+| What | How it was verified |
+|---|---|
+| `manager panel` shows two panes, the tree on the left and the selected session on the right, with a status line that always shows Ctrl+Space and the keys | `tests/python/test_two_panes.py`: `manager panel` typed in a pane of a test tmux server (a real terminal), read back with `capture-pane`. The real-terminal run: the two panes on screen 0.78 s after the command, the engine's start included |
+| Letters, Enter, Escape, ↑, Ctrl+C and a paste (bracketed) typed in the terminal reach the session shown, and neither the other session nor the tree | `test_two_panes.py`: `cat -v` shows `^[x^[[Ay`; Ctrl+C ends it; the paste arrives |
+| Ctrl+Space moves the focus to the tree and back. Keys typed in the tree never reach the session | `test_two_panes.py`: the session's screen is unchanged after `jkv` in the tree |
+| Choosing another session in the tree shows it on the right: the nested tmux client switches session, without a new attach | `test_two_panes.py`: 227 ms from the key to the switch, of which 120 ms is the tree waiting for the cursor to rest (so holding ↓ does not switch at every row); `switch-client` itself took 6 ms in the prototype |
+| A full-screen program in the session pane is drawn and answers keys | the real-terminal run: vim, a line typed in insert mode, `:wq`, the file written |
+| A real Claude Code session, level ask, in an empty folder, made in the panel's dialog: its folder-trust menu, a prompt and an approval to write a file, all answered in the session pane by keys typed in the terminal | the real-terminal run, part B. The file held the one line asked for. The tree showed « ◆ approval » and the status line « 1 waiting for you » while it asked |
+| When the session shown is stopped, its pane says so, and the panel goes on | `test_two_panes.py`, the real-terminal run |
+| `l` lists the links of the session's screen, newest first. A link the terminal wrapped is joined (`capture-pane -J`), and so is one a program cut at the right edge. Enter copies it into tmux's buffer (and OSC 52) and into `runtime/link.txt` (0600). Only `http` and `https` are opened | `test_two_panes.py` (a link of 207 characters, whole in the file and the buffer), `tests/python/test_layout.py`, the real-terminal run |
+| The tree: rename, move to a group (a new one by its name), fold and unfold, resume, fork, wrap-up, stop, restart, archive, remove (asks), new; the right pane follows the cursor; Enter gives the session the keys; dialogs take the whole window and give it back | `tests/python/test_tree.py` (Textual's pilot against a real engine, with stand-in agents) |
+| Every tmux command run by the panel and by the engine names the engine's socket. No module of the panel builds a bare `tmux` command | `test_two_panes.py`: a `tmux` placed first on the PATH writes each command down, and every line has `-L <socket>` (`tmux -V` aside). `test_layout.py` reads the panel's sources |
+| The panel's own tmux session (`panel-<pid>`) is never listed by the engine. Quitting with `q`, or closing the terminal, ends that session only: the sessions and the engine stay | `test_two_panes.py` (both ways) |
+| At 80 columns the session pane keeps 49 columns. `z` gives it the whole width, and Ctrl+Space brings the tree back | `test_two_panes.py` |
+| Kept from 0.2.1: the tools not installed marked in the dialog, the ended state, status and stop, one command; `--one-screen` opens the panel of 0.2 | the tests of Loop 002a pass unchanged; `test_tree.py` for the dialog |
+
+Tests: 150, offline. The last full runs all passed:
+- on Python 3.12.3 with the panel's library (1 skipped: the real Claude Code run);
+- on Python 3.12.3 without it (21 skipped: the panel's 20 and the real Claude Code run);
+- on Python 3.13.15, with and without it.
+
+Two timing tests failed once each along the way and passed when run again; both are named under Known limits. Lint, format
+check, `mypy` (26 files): clean. `tools/check_public.py`: nothing found.
 
 ## Verified in Loop 002a
 
@@ -85,10 +125,22 @@ rename and the tokens), 4 left out; 155 not carried because their module was not
   Code sessions get deny rules on it, Codex and shell sessions get none.
 - Whether Codex passes the session's environment (and so `MANAGER_SESSION_TOKEN`) to the MCP servers it starts was
   not tried: no real Codex session has been run.
-- The panel shows a session's last lines as plain text, without the terminal's colours; attach (key `a`) is the real
-  terminal. Only the keys the engine allows pass from that screen; Escape goes back there (k sends it), and nothing
-  can be clicked or selected. It does not edit groups or move sessions, and has no review, wrap-up, resume or fork
-  yet.
+- In the session pane, Ctrl+B is tmux's prefix, as when attaching by hand: Claude Code's own Ctrl+B is typed twice
+  there.
+- A terminal or a system that takes Ctrl+Space for itself leaves the click as the way to the tree. The key cannot be
+  changed yet.
+- Some things were passed to tmux but not tried in a real terminal in this loop:
+  - the mouse's drag to copy, and its wheel through the history;
+  - OSC 52 reaching the person's own clipboard;
+  - `clip.exe`, `wslview` and `xdg-open`, which are not installed on the machine where this was built.
+- When the person attaches to the same session elsewhere, the two clients share its size (tmux's `window-size`
+  latest).
+- Not in the panel yet:
+  - group order, and a group's default level and access;
+  - a session's level after its start;
+  - the review of changes, history and usage pages;
+  - a queue of those waiting with approve and refuse;
+  - drag and drop.
 - An engine started by the panel lives until `manager stop`, a reboot, or the end of the WSL instance; nothing starts
   it at login. Its log grows while it runs; at the next start it is moved aside when past 1 MB (one old file kept).
 - A tool installed in a folder that is neither on the engine's PATH nor `~/.local/bin` is found only after the engine
@@ -96,9 +148,13 @@ rename and the tokens), 4 left out; 155 not carried because their module was not
 - Before its first hook, a Claude Code session that waits on its folder-trust question shows « working ». After its
   turn was done, the real session went back to « working » once, when Claude Code showed a notice of its own; which
   hook did it is not known.
+- A test of the one-screen panel (`test_panel`: stop and archive ask once) failed once in eight runs of the panel's
+  tests on Python 3.13 in Loop 003: the « Archived. » notice (5 s then) was gone before the test read it, under load;
+  it passed ten times out of ten alone. The notice now lasts 8 s.
 - A fourth test (`test_engine`: Codex notify and terminal activity) failed once in four full runs of the piloting
   session's check. The tests' own waits (16 places) now use the monotonic clock; three full runs passed after. Not
-  proven to be the whole cause.
+  proven to be the whole cause. In Loop 003 it failed once more, in one of eight full runs (Python 3.12, with the
+  panel's library); the run after passed.
 - The wall clock of a WSL machine steps back and forth (measured: up to 36 s against the monotonic clock). Two tests
   that failed now and then were caused by it and are fixed (`test_engine`'s conversation test, `test_host_history`'s
   real-history test). The host history still stamps its readings with the wall clock.

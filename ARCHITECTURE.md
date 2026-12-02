@@ -1,8 +1,8 @@
 # ARCHITECTURE · manAIger
 
-How manAIger is built: the engine of Loop 001 and the panel of Loop 002. Every fact here was checked in the code of
+How manAIger is built: the engine of Loop 001 and the panel of Loops 002 and 003. Every fact here was checked in the code of
 this repository (package `manager/`); the decisions it rests on are told in the devlog
-([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html)).
+([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html)).
 
 ## System context
 
@@ -49,7 +49,7 @@ machines, repositories, the Brain).
 
 ## Components and data flow
 
-**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 and 002. Last
+**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 to 003. Last
 reviewed: 2026-12-02.
 
 ```mermaid
@@ -66,7 +66,8 @@ flowchart TB
   Extra["review.py · usage.py ·<br/>host.py · host_history.py"]
   Client["client.py<br/>the API over HTTP"]
   Engine["engine.py<br/>record, status, start, stop"]
-  Panel["panel/<br/>app.py (Textual) · view.py"]
+  Panel["panel/<br/>tree.py · app.py (Textual) · view.py"]
+  Panes["panel/layout.py · pane.py<br/>the two panes in tmux"]
 
   Main --> Config
   Main --> API --> Sessions
@@ -79,6 +80,7 @@ flowchart TB
   MCP -- "HTTP" --> API
   Main -. "panel" .-> Panel --> Client -- "HTTP" --> API
   Main --> Engine
+  Panel --> Panes -- "-L socket" --> Tmux
 ```
 
 | Part | Role | Where it keeps things |
@@ -95,7 +97,10 @@ flowchart TB
 | `engine.py` | the engine as a process: the record it writes when it listens, telling it is this data folder's engine (pid alive with the same start mark, `/health` with the same instance id), a start in the background for the panel, a stop by that pid | `runtime/engine.json`, `runtime/engine.log` (both 0600) |
 | `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
 | `panel/view.py` | what the panel shows, as plain data: the tree's rows, the words of each state, a folder that fits | nothing |
-| `panel/app.py` | the panel (Textual): the list, one session, the dialogs; every call in a worker thread; attach by suspending itself | `panel.json` in the data folder (the theme) |
+| `panel/app.py` | the dialogs (new session, confirm, choose, keys), the theme, and the one screen of 0.2 (`--one-screen`): the list, one session's last lines, attach by suspending itself | `panel.json` in the data folder (the theme) |
+| `panel/layout.py` | the panel's own tmux session `panel-<pid>` on the engine's server: two panes, a key table (Ctrl+Space, the mouse), the status line; showing a session in the right pane (`switch-client` of the nested client); the links of a screen, copied and opened. Every tmux command through `Tmux.run` or `tmux_argv`, both with `-L <socket>` | `runtime/link.txt` (0600, the last link copied) |
+| `panel/pane.py` | the program of the right pane: `tmux attach` to the session chosen (a nested client, `TMUX` unset for it only); when it ends, says so and waits | nothing |
+| `panel/tree.py` | the left pane (Textual): the narrow tree, its actions, the right pane following the cursor; a dialog widens the tree pane while it is open | nothing |
 
 ## The main flow: an agent delegates
 
@@ -131,49 +136,91 @@ back any ended session, in the caller's own name.
 
 ## The panel
 
-**Diagram: the panel starts an engine if needed, reads on a timer, passes keys, and steps aside to attach.** Scope:
-`manager panel`, Loops 002 and 002a. Last reviewed: 2026-12-02.
+**Diagram: the two panes, and where each key goes.** Scope: `manager panel`, Loop 003. Last reviewed: 2026-12-02.
+
+```mermaid
+flowchart LR
+  Term["The person's terminal<br/>tmux attach to panel-pid"]
+  subgraph Server["The engine's tmux server (-L socket)"]
+    subgraph PanelS["Session panel-pid · key table mgrpanel · no prefix"]
+      Tree["Left pane<br/>the tree (Textual)"]
+      Right["Right pane<br/>pane.py: tmux attach -t am_id"]
+    end
+    Agent["Session am_id<br/>the agent"]
+  end
+  API["Engine API<br/>127.0.0.1"]
+  Term -- "Ctrl+Space, the mouse:<br/>kept by the key table" --> PanelS
+  Term -- "every other key" --> Right
+  Right -- "nested client" --> Agent
+  Tree -- "GET /tree, actions" --> API
+  Tree -- "switch-client, options, capture-pane" --> Server
+```
+
+What it shows:
+- **Panes and keys:** the person's terminal is attached to a tmux session of the panel's own. Its key table keeps
+  Ctrl+Space and the mouse and sends every other key to the pane in focus.
+- **The right pane** is a tmux client attached to the agent's session, so what is typed there reaches the agent as in
+  a terminal of its own.
+- **The tree** asks the engine for everything about sessions, and asks tmux only to move the right pane's client
+  (`switch-client`), to read a screen's links, and to set its options.
+
+Why it matters:
+- **Fidelity:** a session is drawn by tmux and by the person's terminal, never emulated, so colours, full-screen
+  programs, paste and scrollback behave as when attaching by hand.
+- **The engine's rules:** the panel cannot do anything to a session that `curl` cannot, except type into the one it
+  shows, which is what attaching does.
+
+What is left out:
+- the dialogs, which zoom the tree pane over the whole window while they are open;
+- the status line, which the tree sets (`@mgr_status`);
+- the nudge option, by which the right pane attaches again after a session was stopped and made anew.
+
+The choice between this, a terminal emulator inside Textual and tmux's control mode is told in
+[docs/panel-and-agent-manager-gd.md](docs/panel-and-agent-manager-gd.md).
+
+**Diagram: what `manager panel` does, from the command to the quit.** Scope: `manager panel`, Loops 002a and 003.
+Last reviewed: 2026-12-02.
 
 ```mermaid
 sequenceDiagram
   participant P as Person
-  participant U as Panel (Textual)
+  participant M as manager panel
   participant E as Engine API
   participant T as tmux server
-  P->>U: manager panel
+  participant L as Tree (left pane)
+  P->>M: manager panel
   opt nothing answers on MANAGER_PORT
-    U->>E: python -m manager serve, in a session of its own, output in engine.log
-    E-->>U: GET /health answers the instance id of its record
+    M->>E: python -m manager serve, in a session of its own, output in engine.log
+    E-->>M: GET /health answers the instance id of its record
   end
-  loop every 2 seconds, in a worker
-    U->>E: GET /tree (and /host every 10 s, /usage every minute)
-    E-->>U: groups, sessions, states
-    U->>U: change only the cells that changed
+  M->>T: new-session panel-pid, split, options, key table (one call, -L socket)
+  M->>T: attach-session panel-pid, then destroy-unattached on
+  T->>L: manager panel (MANAGER_PANEL_SESSION set): the tree
+  loop every second
+    L->>E: GET /tree
   end
-  P->>U: an arrow, Enter, Tab or 1 to 3 on a session's screen
-  U->>E: POST /sessions/id/keys, only keys the engine allows
-  E->>T: send-keys to am_id
-  P->>U: a on a session
-  U->>E: GET /sessions/id/attach
-  E-->>U: tmux -L socket -f conf attach-session -t am_id
-  U->>T: suspend the panel, run that command, TMUX unset for it only
-  P->>T: Ctrl+B, D
-  T-->>U: the command ends, the panel comes back on the same screen
+  P->>L: down arrow
+  L->>T: switch-client of the right pane's client to am_id
+  P->>L: Enter
+  L->>T: select-pane: the right pane
+  P->>T: keys: they reach am_id
+  P->>L: Ctrl+Space, q
+  L->>T: kill-session panel-pid: the two panes, nothing else
+  T-->>M: attach ends, manager panel returns 0
 ```
 
-What it shows: the panel is one more client of the API, with the owner's token, and the terminal is tmux's own.
-Why it matters: the engine keeps every rule; the panel cannot do what `curl` cannot, and a session's screen is never
-emulated, only read as text (`GET /sessions/{id}/preview`) or handed over whole. What is left out: errors, which a
-worker turns into one notification (once per 30 s for a read that keeps failing, while the last rows stay); the
-dialogs (new session, keys, confirm), which are screens of their own, so that typing never fires a key of the list.
+What it shows: the engine is started once and left running; the panel's tmux session lives only as long as its
+terminal (`destroy-unattached`, set at attach) or until `q`. Why it matters: quitting the panel, or closing its
+terminal, never stops the engine or a session.
 
-- **Optional, and only there.** Textual is imported by `manager/panel/app.py` alone, when `manager panel` runs; a test
-  imports the engine, the API, the MCP server, the client and the panel's package and finds no `textual` or `rich`
-  module loaded. Without it the command exits 6 with the install line.
-- **The list does not blink.** A refresh with the same rows updates only the cells that changed; the table is
-  emptied and filled again only when a row comes or goes, and the cursor stays on its session (a test counts it).
+- **Optional, and only there.** Textual is imported by `manager/panel/app.py` and `manager/panel/tree.py`, when
+  `manager panel` runs; a test imports the engine, the API, the MCP server, the client and the panel's package and
+  finds no `textual` or `rich` module loaded. Without it the command exits 6 with the install line.
+- **Only the engine's socket.** Every tmux command of the panel names it; a test puts a `tmux` first on the PATH that
+  writes each command down, and finds none without `-L <socket>`. The panel's own session is named `panel-<pid>`; the
+  engine lists `am_` sessions only.
 - **The token** is read from `runtime/api_token`, kept by the client, and never put on a screen or in a
-  notification (the tests search every screen they see).
+  notification.
 
 ## Constraints and trade-offs
 
@@ -198,7 +245,14 @@ dialogs (new session, keys, confirm), which are screens of their own, so that ty
   `remain-on-exit` is set in the same call that makes a session: a program that ended at once took down a server
   that had no other session.
 - **One terminal.** `manager panel` starts the engine in the background when none answers (a session of its own:
-  it outlives the panel); a stop is by pid, after the record and `/health` agree, never by name.
+  it outlives the panel); a stop is by pid, after the record and `/health` agree, never by name. The record also
+  names the engine's tmux socket and `TMUX_TMPDIR`, so the panel builds its panes on that server.
+- **The panel inside tmux** (Loop 003):
+  - **No new dependency:** the session pane is a real terminal, through tmux, which is already required.
+  - **One key is the panel's:** Ctrl+Space. Inside the session pane, Ctrl+B is tmux's prefix, as when attaching by
+    hand.
+  - **Switching sessions:** the right pane's client moves to another session (`switch-client`). It is not a new
+    attach, and Agent Manager GD's way, one terminal kept per session, is not needed.
 - **Standard library only** for the engine; tmux is the one program required; git for review and worktrees. The
   panel's library is the optional extra.
 - **Carried code is not type-checked yet** (`mypy` covers `config.py`, `tokens.py`, `client.py`, `__main__.py`,

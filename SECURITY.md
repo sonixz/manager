@@ -33,6 +33,14 @@ Publishing this source exposes no engine: a clone listens on 127.0.0.1 of the ma
   tells one engine from another; it gives no right). `manager stop` signals only a pid whose start mark and instance
   id both match, and never a process found by its name.
 
+- **The panel's two panes** (since 0.3.0) live on the engine's own tmux server, in a session of the panel's own
+  (`panel-<pid>`). The right pane is a tmux client attached to one session, as `tmux attach` would be, so what is
+  typed there reaches that session only. Every tmux command of the panel names the engine's socket (a test writes them
+  all down). The session ends when its terminal goes or at `q`; the engine and the sessions do not. A link copied
+  from a session goes to tmux's buffer, the terminal's clipboard (OSC 52), the Windows clipboard under WSL, and
+  `<home>/runtime/link.txt` (0600). Only `http` and `https` links are opened, with `wslview` or `xdg-open`, never
+  through a shell.
+
 ## What is known to be weak
 
 Listed so that nobody is surprised.

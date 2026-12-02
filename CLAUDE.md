@@ -14,14 +14,15 @@ optional extra « panel ». Work happens in loops ([LOOP.md](LOOP.md)).
 ```sh
 python3 -m manager                                  # start (env: MANAGER_PORT, MANAGER_TMUX_SOCKET, MANAGER_HOME)
 python3 -m manager token | config | doctor
-python3 -m manager panel                            # the panel (needs the extra); starts an engine if none answers
+python3 -m manager panel                            # the panel, two panes in tmux (needs the extra); starts an engine if none answers
 python3 -m manager status | stop                    # this data folder's engine on MANAGER_PORT; stop is by its pid
 pip install .                                       # optional: the `manager` command; ".[panel]" adds Textual
 python3 -m unittest discover -s tests/python -t .   # tests (tmux and git needed for most; the panel's need Textual)
 ruff check .   &&   mypy                            # lint, type check (dev tools: uvx ruff, uvx mypy)
 python3 tools/check_public.py                       # nothing private in the tracked files
 python3 tools/make_public.py DEST                   # the tracked files, checked, into an empty folder
-python3 tools/panel_screenshots.py --png            # the pictures of the panel (devlog/img)
+python3 tools/panel_screenshots.py --png            # the pictures of the one-screen panel (devlog/img)
+python3 tools/terminal_picture.py SCREEN.ansi OUT.svg --png   # a picture of the two panes, from capture-pane -e
 ```
 
 Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MANAGER_TMUX_SOCKET` and
@@ -33,8 +34,11 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
   `usage.py`, `host.py`, `host_history.py`) keep the source's layout and long lines; change them by whole methods.
   New modules (`config.py`, `tokens.py`, `client.py`, `__main__.py`, `panel/`, `tools/`) are `ruff format`ted and
   type-checked.
-- Only `manager/panel/app.py` imports Textual (`tests/python/test_panel_command.py`); the panel talks to the engine
-  through `manager/client.py`, never by importing the engine's modules.
+- Only `manager/panel/app.py` and `manager/panel/tree.py` import Textual (`tests/python/test_panel_command.py`); the
+  panel talks to the engine through `manager/client.py`, never by importing the engine's modules.
+- The panel's tmux commands go through `Tmux.run` or `manager/panel/layout.tmux_argv` (both add `-L <socket>`); never
+  a bare `tmux` (`tests/python/test_layout.py`, `tests/python/test_two_panes.py`). Its session is `panel-<pid>`, never
+  `am_`.
 - Engines that tests start are stopped by their own pid (`manager.engine.terminate`, with the start mark), never by
   a name; a test that runs `manager panel` replaces the panel itself (see `tests/python/test_engine_process.py`).
 - Time between two events: the monotonic clock. Under WSL the wall clock steps back and forth by tens of seconds.

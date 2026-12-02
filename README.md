@@ -10,12 +10,15 @@ agent start and steer agents of its own,** and a panel in the terminal to see an
 [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md)
 
 manAIger is the engine of Agent Manager GD, a desktop app, extracted into a repository of its own. It is young:
-version 0.2.1. Its window is **a panel in the terminal**, `manager panel`: the sessions as a tree, their state, one
-session's screen, a line or a key sent to it, attach, and a dialog to start a session. One command is enough: when no
-engine runs, the panel starts one in the background. Everything else goes through its HTTP API, with `curl` or your
-own client.
+version 0.3.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
+- the sessions as a narrow tree on the left;
+- the selected session on the right, as its real terminal: what you type there reaches the agent;
+- one key, Ctrl+Space, moves between the two.
 
-![The panel: sessions in two groups, with their state, tool and folder](devlog/img/loop-002a-sessions.png)
+One command is enough: when no engine runs, the panel starts one in the background. Everything else goes through its
+HTTP API, with `curl` or your own client.
+
+![The panel: the tree on the left; on the right a real Claude Code session asks before writing a file, and the answer is typed there](devlog/img/loop-003-b-approval.png)
 
 ## Does it work today?
 
@@ -25,18 +28,19 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   records in SQLite; their state from the agents' own hooks; a local HTTP API for everything done to a session; an
   MCP server with seven tools, through which an agent starts children and writes to them; a token per session,
   checked by the engine; the panel in the terminal.
-- **How it was checked:** 132 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
+- **How it was checked:** 150 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
-  ([docs/run-loop-002a.md](docs/run-loop-002a.md)); one real Claude Code session that listed the sessions, started a
+  ([docs/run-loop-002a.md](docs/run-loop-002a.md)), and in two panes, with vim and with a real Claude Code session
+  answered in its own pane ([docs/run-loop-003.md](docs/run-loop-003.md)); one real Claude Code session that listed the sessions, started a
   shell child and wrote to it, and was refused by the engine on a session not its own
   ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)). The engine and the panel also started on Python 3.14
   on another machine; the tests run on 3.14 in CI only.
 - **What was not tried:** a real Codex session; the tests on Python 3.10, 3.11 and 3.14 on a machine of ours (CI runs
   them); macOS and native Windows.
-- **What it is not:** safe on a network (below), or a terminal emulator: the panel shows a session's last lines as
-  text, and `a` hands you the real terminal with tmux.
+- **What it is not:** safe on a network (below), or a terminal emulator of its own: the session pane is tmux,
+  drawn by your own terminal.
 
 ## Local only: do not expose it
 
@@ -78,7 +82,9 @@ python3 -m venv .venv && .venv/bin/pip install ".[panel]"
 .venv/bin/manager panel
 ```
 
-That is all: when no engine answers, `manager panel` starts one in the background (127.0.0.1:8730, its output in
+That is all: the tree on the left, the selected session on the right. Enter puts you in the session (type as in
+any terminal); Ctrl+Space takes you back to the tree. When no engine answers, `manager panel` starts one in the
+background (127.0.0.1:8730, its output in
 `~/.local/share/manaiger/runtime/engine.log`) and says so. Quitting the panel (`q`) leaves the engine and every
 session running; `manager status` says whether it runs, and `manager stop` stops it (the sessions still keep running
 in tmux, and the next start finds them). `python3 -m manager` alone still runs the engine in the foreground, in a
@@ -102,32 +108,70 @@ python3 -m venv .venv && .venv/bin/pip install ".[panel]"
 .venv/bin/manager panel       # starts an engine in the background when none answers on MANAGER_PORT
 ```
 
-| Key | On the list | In a session |
+![The two panes: a shell running vim on the right, typed there](devlog/img/loop-003-vim.png)
+
+### Two panes, one key
+
+The panel is two panes in tmux, on the engine's own tmux server:
+- **On the left, the tree:** about 30 columns, with groups, children under their parent, and a mark for each state.
+- **On the right, the session:** the session the tree's cursor is on, shown at once. It is its real terminal: colours,
+  full-screen programs (an agent's menus, vim), the wheel through its history, as when you attach by hand.
+
+| Where | Key | What it does |
 |---|---|---|
-| `?` | every key of the screen | the same |
-| Enter | open the session | |
-| `n` | start a session: name, tool, folder (a relative one is taken from where the panel is), level, access, group, parent | |
-| ↑ ↓ ← →, Enter, Tab, Shift+Tab, `1` `2` `3` | move, open | **passed straight to the session**: an agent's menu or question is answered without attaching |
-| `t` | | type a line; Enter sends it (while the line is open, keys are the line's) |
-| `k` | | send one key the engine allows, Escape among them (Escape alone goes back) |
-| `a` | attach | attach: the panel steps aside for `tmux attach`; Ctrl+B, D comes back |
-| `s`, `r`, `x` | stop, restart, archive (stop and archive ask once) | the same |
-| Escape | | back |
-| Ctrl+T | light or dark (kept in the data folder, `panel.json`) | the same |
-| `q` | quit | |
+| anywhere | **Ctrl+Space** | the other pane: from the tree to the session and back (a click on a pane does the same); always shown at the bottom |
+| tree | ↑ ↓ (or a click) | choose a session: the right pane shows it at once |
+| tree | Enter | into the session: from then on, **everything you type reaches it**: letters, Enter, Escape, arrows, Ctrl keys, a paste |
+| tree | ← → (Enter on a group) | fold or unfold a group |
+| tree | `n` | start a session: name, tool (those not installed are marked), folder (a relative one is taken from where the panel is), level, access, group, parent |
+| tree | `l` | the links on the session's screen, the newest first, a long one whole: Enter copies it, `o` opens it in your browser |
+| tree | `e`, `g` | rename; move to a group (or to a new one, by its name) |
+| tree | `u`, `f`, `w` | resume (its latest conversation, or one you choose); fork (a new session from a copy of its conversation); wrap up (it writes its summary, then is archived) |
+| tree | `s`, `r`, `x`, `d` | stop, restart, archive (kept), remove and forget; each asks once except restart |
+| tree | `z` | hide the tree: the session takes the whole width (a narrow terminal); Ctrl+Space brings the tree back |
+| tree | `?`, Ctrl+T, `q` | every key; light or dark; quit the panel (the engine and the sessions keep running) |
+| session | Ctrl+B | tmux's own prefix, as when you attach by hand: Ctrl+B Ctrl+B sends Ctrl+B to the program (Claude Code uses it to send a command to the background) |
 
-A session's screen in the panel is **a view** of its terminal's last lines, said under it: you cannot click or
-select there. The keys above reach the session through the engine's keys route (only keys the engine allows);
-anything else, such as typing into a full-screen program or selecting text, is done in the real terminal: `a`.
+**The tree.** Each row shows the state's mark (● working, ◆ waits for you, ✓ done, ○ ready, ✕ ended), the tool
+(✻ Claude Code, ◎ Codex, ❯ shell), the name, and `?` for a session that asks before every change or `!` for one that
+never asks. A group's row counts its sessions and those waiting (⚑). The line at the bottom names the session shown,
+its state and how many sessions wait for you.
 
-The new-session dialog marks a tool whose program the engine cannot find (« not installed ») and says how to get it;
-the engine refuses to start it, with the same sentence, so no session is ever made dead. A session whose program has
-ended shows « ended » with its exit status (« ended 127 »: its program was not found).
+**Links.** `l` lists the links of the session's screen and its recent history:
+- **Long links:** a link the terminal wrapped is joined again, and so is one an agent cut at the right edge itself.
+- **What Enter does:** it copies the link three ways:
+  - into tmux's buffer and your terminal's clipboard (OSC 52, which most terminals accept: Windows Terminal, iTerm2,
+    kitty, WezTerm, recent xterm);
+  - into the Windows clipboard, with `clip.exe`, under WSL;
+  - into `runtime/link.txt` in the data folder (0600), which always works.
+- **What `o` does:** it opens the link with `wslview` or `xdg-open`, when one is installed. Only `http` and `https`
+  links are opened.
 
-The panel talks to the engine over its local API only, with the engine's token, which it never shows. Without the
-library it says how to install it (exit 6); when it cannot reach or start an engine, why (exit 7). The figures at the top
-(memory, processor, what the sessions weigh, tokens today) come from the engine's own routes; tokens are counted by
-UTC day, from the agents' own logs.
+**Copy and paste.** Paste as in any terminal (Ctrl+Shift+V, or the right click): it reaches the session in focus. To
+copy, drag with the mouse in the session pane: tmux copies the selection through OSC 52, as when you attach by hand
+(the drag and the wheel are passed to it; this loop did not try them in a real terminal). Shift+drag selects in your
+terminal itself, across both panes.
+
+**When a session ends or is stopped,** its pane says so and waits. An ended program's last screen stays, with its exit
+status in the tree (« ✕ ended 127 »: its program was not found). Stopping or removing a session clears its pane. The
+new-session dialog marks a tool whose program the engine cannot find (« not installed ») and says how to get it; the
+engine refuses to start it, with the same sentence, so no session is ever made dead.
+
+**How it is built.** `manager panel` makes a tmux session of its own on the engine's server, `panel-<pid>`:
+- **Its panes:** the tree (Textual), and a pane attached to the selected session, a tmux client inside it.
+- **Its keys:** a key table of its own. It keeps Ctrl+Space and the mouse and passes every other key to the pane in
+  focus.
+- **What the engine sees:** it never lists that session. Quitting the panel, or closing the terminal, ends that
+  session and nothing else.
+- **The engine's socket:** every tmux command of the panel names it (a test writes them all down).
+
+The study behind this layout, with what Agent Manager GD and its open-source neighbours do, is in
+[docs/panel-and-agent-manager-gd.md](docs/panel-and-agent-manager-gd.md). `manager panel --one-screen` still opens
+the one screen of 0.2, a list and a view of a session's last lines.
+
+The panel talks to the engine over its local API only, with the engine's token, which it never shows, and to tmux
+only on the engine's socket. Without the library it says how to install it (exit 6). When it cannot reach or start
+an engine, it says why (exit 7).
 
 A first session, and a look at it:
 
@@ -154,8 +198,8 @@ tmux -L manaiger attach -t am_<id>        # the session's terminal, from a termi
 - **A token per session:** a session's program gets a token of its own, never the engine's. With it, an agent may
   look at every session, start children, write to its own children and bring back an ended session; the engine
   refuses the rest, whatever the client says.
-- **A panel in the terminal** (`manager panel`, the optional extra): a client of the local API, like `curl`. It shows
-  the tree, a session's last lines, and starts, stops, archives, restarts and attaches; it changes nothing the API
+- **A panel in the terminal** (`manager panel`, the optional extra): two panes in tmux, the tree of sessions and the
+  selected session's real terminal. The tree is a client of the local API, like `curl`, and changes nothing the API
   does not.
 
 Not here: a terminal emulator inside the panel, cloud machines, repositories and deploy keys, experts, an MCP catalog,
@@ -166,7 +210,7 @@ secrets, an orchestrator, voice. They stay in Agent Manager GD; some may come ba
 | Command | What it does |
 |---|---|
 | `python3 -m manager` or `manager serve` | start the engine (foreground; Ctrl+C stops it) |
-| `manager panel` | the panel in the terminal (needs the extra « panel »); starts the engine in the background when none answers |
+| `manager panel` | the panel in the terminal, two panes (needs the extra « panel »); starts the engine in the background when none answers; `--one-screen`: the one screen of 0.2 |
 | `manager status` | whether this data folder's engine runs on `MANAGER_PORT`: its pid, version and log |
 | `manager stop` | stop that engine, by its pid; the sessions keep running in tmux |
 | `manager token` | print the engine's token |
@@ -222,7 +266,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 132 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 150 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 
@@ -237,7 +281,7 @@ pictures of the panel are made by `tools/panel_screenshots.py`.
 [BACKLOG.md](BACKLOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
 [LOOP.md](LOOP.md) (the way of working, in loops) · [devlog/](devlog/index.html) (one page per loop) ·
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · runs: [the panel in a real
-terminal](docs/panel-run-loop-002.md), [one terminal](docs/run-loop-002a.md), [a real Claude Code session](docs/real-agent-loop-002.md)
+terminal](docs/panel-run-loop-002.md), [one terminal](docs/run-loop-002a.md), [two panes](docs/run-loop-003.md), [the study of the panel](docs/panel-and-agent-manager-gd.md), [a real Claude Code session](docs/real-agent-loop-002.md)
 
 manAIger has a sibling: [AIrchivist](https://github.com/sonixz/archivist), the knowledge engine of Second Brain GD,
 extracted the same way.

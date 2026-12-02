@@ -16,7 +16,7 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | Who | What they do with it | Status |
 |---|---|---|
 | The owner, in a terminal | starts the engine, starts sessions through the API, attaches with `tmux -L <socket> attach` | Loop 001 |
-| The owner, in the panel | sees the tree and the states, opens a session's screen, sends a line or a key, attaches, starts, stops, archives, restarts | Loop 002; from one command, Loop 002a |
+| The owner, in the panel | sees the tree and the states beside the selected session's real terminal, types into it, moves with Ctrl+Space; starts, stops, archives, restarts, renames, moves, resumes, forks, wraps up, removes; copies a link | Loop 002; from one command, Loop 002a; two panes, Loop 003 |
 | An agent in a session | lists sessions, starts children, writes to them, waits for them, through the `manager` MCP server | Loop 001 |
 | A client program (the panel is the first; maybe the Godot app later) | calls the local API with the owner's token | the panel since Loop 002 |
 | A real Claude Code session | listed, started a shell child, wrote to it, was refused on a stranger | tried once, Loop 002 ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)) |
@@ -62,6 +62,16 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | A tool that is not installed | dead sessions made by choosing it | 0: refused, with how to get it |
 | An agent's menu on a session's screen | keys to answer it without attaching | the arrows, Enter, Tab and 1 to 3 pass straight |
 
+## Measurable goals (Loop 003)
+
+| Goal | Measure | Result |
+|---|---|---|
+| Type into an agent | keys before typing, from the panel's start | 1 (Enter on the session), then everything typed reaches it |
+| Move between the tree and the session | keys to learn | 1, Ctrl+Space, always on screen (a click also works) |
+| See another session | time from the key to the right pane showing it | 0.23 s in the test, 0.12 s of it waiting for the cursor to rest |
+| Copy a login link | keys from the tree | 2 (`l`, Enter), a long link whole, never selected across wrapped lines |
+| Answer an agent's approval | keys, from the session pane | the agent's own (Enter), as in a terminal: tried with a real Claude Code session |
+
 ## User journey
 
 **Diagram: from a task too big for one agent to a result the owner reads.** Scope: Loop 001, one machine, the owner
@@ -84,12 +94,13 @@ flowchart LR
 What it shows: the path Loop 001 makes possible, from the owner's need to work delegated by an agent, and the one
 refusal the engine itself enforces. Why it matters: it is the reason the per-session tokens exist; before, the rule
 lived in the agent's MCP client, which held the owner's full token. What is left out: approvals (the owner presses
-keys through the API or the panel's key k, an agent cannot) and the Brain (proposed). Since Loop 002 the owner's
-side of this path is the panel: the states on the list, the child under its parent, attach with a.
+keys, an agent cannot) and the Brain (proposed). Since Loop 003 the owner's side of this path is the panel: the
+states in the tree, the child under its parent, and the session itself beside them, answered by typing there.
 
 ## Non-goals
 
-- A web page, a native window, or a terminal emulator inside the panel (attach gives the real terminal).
+- A web page, a native window, or a terminal emulator inside the panel (the session pane is tmux, drawn by the
+  person's own terminal).
 - Cloud machines, repositories and deploy keys, experts, secrets, the orchestrator, voice (left in Agent Manager GD;
   each may come back by name in a loop of its own).
 - macOS and native Windows.
