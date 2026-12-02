@@ -6,6 +6,8 @@ import shutil
 import tempfile
 import threading
 import unittest
+
+import manager
 import urllib.request
 from urllib.error import HTTPError
 
@@ -72,7 +74,7 @@ class TokensTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/sessions", token="")[0], 401)
         self.assertEqual(self.call("GET", "/sessions", auth=False)[0], 401)
         self.assertEqual(self.call("POST", f"/sessions/{self.lead['id']}/send", {"text": "x"}, auth=False)[0], 401)
-        self.assertEqual(self.call("GET", "/health", auth=False), (200, {"ok": True, "version": "0.1.0"}))
+        self.assertEqual(self.call("GET", "/health", auth=False), (200, {"ok": True, "version": manager.__version__}))
 
     def test_a_session_token_writes_to_its_children_only(self):
         mine = self.token_of(self.lead["id"])

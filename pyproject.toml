@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "manager"
-version = "0.1.0"
+version = "0.2.0"
 description = "manAIger: coding-agent sessions in a tmux server of their own, a local API and an MCP server for agents"
 readme = "README.md"
 license = { text = "MIT" }

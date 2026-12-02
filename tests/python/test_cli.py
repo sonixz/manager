@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 import unittest
+
+import manager
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -111,7 +113,7 @@ class CliTest(unittest.TestCase):
                         health = json.loads(r.read())
                 except OSError:
                     time.sleep(0.2)
-            self.assertEqual(health, {"ok": True, "version": "0.1.0"})
+            self.assertEqual(health, {"ok": True, "version": manager.__version__})
             token = self.run_manager("token")
             self.assertEqual(token.returncode, 0)
             self.assertGreaterEqual(len(token.stdout.strip()), 40)
