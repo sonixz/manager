@@ -5,7 +5,7 @@ and tokens, vendor and selling words, and French quotes (the owner's words in th
     python3 tools/check_public.py            # exit 0: nothing found; exit 1: one line per finding
     python3 tools/check_public.py DIR        # the same on a folder that is not a checkout (every file in it)
 
-Files listed in PRIVATE_ONLY are this working repository's own and are never copied to the public one; they are not
+Files listed in PRIVATE_ONLY (none since Loop 002) are kept out of a public tree by make_public.py and are not
 scanned. A line that must name a vendor on purpose (to say it is left out) carries the marker `check-public: ok`.
 A key-shaped finding is never printed in full.
 """
@@ -17,12 +17,15 @@ import re
 import struct
 import sys
 
-# Kept in the private working repository only, never in the public tree (the reason is given for each).
-PRIVATE_ONLY = {
-    "docs/extraction-analysis.md": "the analysis of the source: it names folders of the owner's machine",
-    "loops/001-mission.md": "the mission as saved (never edited afterwards): it describes the owner's live engine and "
-    "names the vendors left out",
-}
+# Files kept out of a public tree, with the reason for each. Empty since Loop 002: the working repository is the
+# public one, and every tracked file is public once pushed. Kept as a place to name one, should a file ever need it.
+PRIVATE_ONLY: dict[str, str] = {}
+
+
+def not_scanned() -> str:
+    return f"; private-only files not scanned: {', '.join(sorted(PRIVATE_ONLY))}" if PRIVATE_ONLY else ""
+
+
 # They hold the very words searched for: vendor and selling words are not looked for in them (keys and paths are).
 WORD_LISTS = {"tools/check_public.py", "tests/python/test_boundaries.py"}
 
@@ -160,9 +163,9 @@ def main(argv: list[str]) -> int:
     root = os.path.abspath(argv[1]) if len(argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     findings = check(root)
     if findings:
-        print(f"check_public: {findings} finding(s); private-only files not scanned: {', '.join(sorted(PRIVATE_ONLY))}")
+        print(f"check_public: {findings} finding(s){not_scanned()}")
         return 1
-    print(f"check_public: nothing found; private-only files not scanned: {', '.join(sorted(PRIVATE_ONLY))}")
+    print(f"check_public: nothing found{not_scanned()}")
     return 0
 
 

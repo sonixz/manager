@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Writes the public tree of this repository into an empty folder: the tracked files, minus the private-only ones
-(PRIVATE_ONLY in check_public.py), then runs the public check on that folder.
+(PRIVATE_ONLY in check_public.py), then runs the public check on that folder. Since Loop 002 the working repository
+is the public one and the list is empty: the command copies the tracked files and checks them, as a last look at
+what a push would publish.
 
     python3 tools/make_public.py DEST        # DEST must not exist, or be an empty folder
 
