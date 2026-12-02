@@ -9,9 +9,8 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import __version__ as VERSION
 from .sessions import TOOLS, Sessions
-
-VERSION = "0.1.0"
 
 
 def load_token(home: str) -> str:
