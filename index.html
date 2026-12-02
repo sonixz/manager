@@ -123,7 +123,7 @@
     <li>Linux and WSL</li>
     <li>A panel in the terminal, in two panes</li>
     <li>Engine: Python standard library only</li>
-    <li>150 tests, offline</li>
+    <li>153 tests, offline</li>
     <li>MIT</li>
   </ul>
 </div>
@@ -267,7 +267,8 @@
     <p class="note">The agents are optional: a shell needs nothing more. For Claude Code, install it with
     <code>curl -fsSL https://claude.ai/install.sh | bash</code>, then run <code>claude</code> once in a plain terminal
     to log in, before starting it from the panel; Codex the same way, with its own instructions. manAIger never installs
-    a tool nor logs in for you. In the panel, Enter goes into a session and Ctrl+Space comes back to the tree.
+    a tool nor logs in for you. In the panel, Enter goes into a session and Ctrl+Space comes back to the tree; a session
+    you start there gets the keys at once.
     Quitting the panel leaves the engine and the sessions running:
     <code>manager status</code> tells, <code>manager stop</code> stops the engine. Without the panel,
     <code>python3 -m manager</code> runs the engine in the foreground, with the standard library only, and its API

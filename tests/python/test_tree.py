@@ -244,6 +244,96 @@ class TreeTest(unittest.TestCase):
         _app, rec = self.drive(steps, size=(80, 30))
         self.assertEqual([c[1] for c in rec.named("tree_wide")][-1], False)
 
+    def notices(self, app) -> list[str]:
+        said: list[str] = []
+        given = app.notify
+
+        def notify(message, *args, **kwargs):
+            said.append(str(message))
+            return given(message, *args, **kwargs)
+
+        app.notify = notify
+        return said
+
+    def test_a_session_made_here_gets_the_keys_and_the_status_line_says_so(self):
+        self.client.create(name="Alpha", tool="shell", cwd=self.work)
+        self.client.create(name="Beta", tool="shell", cwd=self.work)  # two: the tree keeps the keys at the start
+
+        async def steps(app, pilot):
+            from textual.widgets import Input
+
+            self.assertEqual(rec.named("focus_session"), [])
+            await pilot.press("n")
+            await pilot.pause(0.5)
+            app.screen.query_one("#name", Input).value = "Made here"
+            await pilot.press("ctrl+s")
+            await pilot.pause(1.5)
+
+        rec = Recorder()
+        _app, rec = self.drive(steps, rec, size=(80, 30))
+        made = self.names()["Made here"]
+        order = [c[0] for c in rec.calls if c[0] in ("show", "focus_session")]
+        self.assertEqual(order[-2:], ["show", "focus_session"], "shown, then given the keys")
+        self.assertEqual(rec.named("show")[-1][1], f"am_{made['id']}")
+        self.assertEqual(len(rec.named("focus_session")), 1)
+        self.assertTrue(any("Keys go to « Made here » now" in c[1] for c in rec.named("set_status")))
+        self.assertEqual([c[1] for c in rec.named("tree_wide")][-1], False)
+
+    def test_where_the_keys_go_when_the_panel_opens(self):
+        from manager.panel.app import keep
+
+        a = self.client.create(name="Alpha", tool="shell", cwd=self.work)
+
+        async def nothing(app, pilot):
+            await pilot.pause(0.3)
+
+        # one session, its program running: it gets the keys
+        _app, rec = self.drive(nothing)
+        self.assertEqual(rec.named("show")[0][1], f"am_{a['id']}")
+        self.assertEqual(len(rec.named("focus_session")), 1)
+        self.assertTrue(any("Keys go to « Alpha »" in c[1] for c in rec.named("set_status")))
+
+        # two, and none shown last: the tree keeps the keys
+        b = self.client.create(name="Beta", tool="shell", cwd=self.work)
+        keep(self.s.home, shown="")
+        _app, rec = self.drive(nothing)
+        self.assertEqual(rec.named("focus_session"), [])
+
+        # two, one shown last time: that one, the cursor on it
+        keep(self.s.home, shown=b["id"])
+        app, rec = self.drive(nothing)
+        self.assertEqual(rec.named("show")[0][1], f"am_{b['id']}")
+        self.assertEqual(len(rec.named("focus_session")), 1)
+
+        # the one shown last has stopped: the tree keeps the keys
+        self.client.stop(b["id"])
+        _app, rec = self.drive(nothing)
+        self.assertEqual(rec.named("focus_session"), [])
+
+    def test_restart_asks_when_the_program_runs_and_a_stray_letter_is_said(self):
+        a = self.client.create(name="Alpha", tool="shell", cwd=self.work)
+        self.client.create(name="Beta", tool="shell", cwd=self.work)
+        pid = self.tmux.run("display-message", "-p", "-t", f"=am_{a['id']}:", "#{pane_pid}").strip()
+
+        async def steps(app, pilot):
+            from manager.panel.app import Confirm, screen_text
+
+            said = self.notices(app)
+            await pilot.press("r")
+            await pilot.pause(0.4)
+            self.assertIsInstance(app.screen, Confirm)
+            self.assertIn("Restart « Alpha »?", screen_text(app))
+            await pilot.press("n")
+            await pilot.pause(0.6)
+            for key in ("j", "c", "h", "o"):  # « echo » without its e: not commands
+                await pilot.press(key)
+            await pilot.pause(0.3)
+            self.assertEqual(len([m for m in said if m.startswith("That key went to the tree")]), 4)
+            self.assertIn("Enter: type in « Alpha »", said[-1])
+
+        self.drive(steps, size=(80, 30))
+        self.assertEqual(self.tmux.run("display-message", "-p", "-t", f"=am_{a['id']}:", "#{pane_pid}").strip(), pid)
+
 
 if __name__ == "__main__":
     unittest.main()

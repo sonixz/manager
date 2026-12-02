@@ -39,11 +39,13 @@ a real terminal is [docs/run-loop-003.md](docs/run-loop-003.md).
 | Every tmux command run by the panel and by the engine names the engine's socket. No module of the panel builds a bare `tmux` command | `test_two_panes.py`: a `tmux` placed first on the PATH writes each command down, and every line has `-L <socket>` (`tmux -V` aside). `test_layout.py` reads the panel's sources |
 | The panel's own tmux session (`panel-<pid>`) is never listed by the engine. Quitting with `q`, or closing the terminal, ends that session only: the sessions and the engine stay | `test_two_panes.py` (both ways) |
 | At 80 columns the session pane keeps 49 columns. `z` gives it the whole width, and Ctrl+Space brings the tree back | `test_two_panes.py` |
+| After the piloting session's check: a session made with `n` (or forked, resumed, restarted) gets the keys at once, and the status line says « Keys go to « name » now ». At the start the keys go to the session shown when the panel was last closed, else to the only one, if its program runs; otherwise the tree keeps them | `test_two_panes.py`: `n`, a name, Enter, then `echo made-$((6*7))` typed in the terminal reaches the new session and nothing is renamed. `test_tree.py`: the order show then focus, the note, and the four cases at the start |
+| A key the tree has no command for is said to have landed there, with the way to the session. `r` asks first when the program runs (it ends it, on a fresh conversation); every other letter that changes a session asks or opens a dialog Escape cancels | `test_tree.py`: `r` then `n` leaves the program's pid unchanged; `j c h o` each say so |
 | Kept from 0.2.1: the tools not installed marked in the dialog, the ended state, status and stop, one command; `--one-screen` opens the panel of 0.2 | the tests of Loop 002a pass unchanged; `test_tree.py` for the dialog |
 
-Tests: 150, offline. The last full runs all passed:
+Tests: 153, offline. The last full runs all passed:
 - on Python 3.12.3 with the panel's library (1 skipped: the real Claude Code run);
-- on Python 3.12.3 without it (21 skipped: the panel's 20 and the real Claude Code run);
+- on Python 3.12.3 without it (24 skipped: the panel's 23 and the real Claude Code run);
 - on Python 3.13.15, with and without it.
 
 Two timing tests failed once each along the way and passed when run again; both are named under Known limits. Lint, format
@@ -148,9 +150,12 @@ rename and the tokens), 4 left out; 155 not carried because their module was not
 - Before its first hook, a Claude Code session that waits on its folder-trust question shows « working ». After its
   turn was done, the real session went back to « working » once, when Claude Code showed a notice of its own; which
   hook did it is not known.
-- A test of the one-screen panel (`test_panel`: stop and archive ask once) failed once in eight runs of the panel's
-  tests on Python 3.13 in Loop 003: the « Archived. » notice (5 s then) was gone before the test read it, under load;
-  it passed ten times out of ten alone. The notice now lasts 8 s.
+- Two tests of the one-screen panel (`test_panel`: stop and archive ask once; a line and a key reach the session)
+  each failed once in Loop 003, under load, and passed alone (ten and four runs). The first failed reading the
+  « Archived. » notice after it had gone (a toast lives 5 s; it lasts 8 s now). The second reads the « Key y sent »
+  notice the same way, which is the likely cause; its failure output was not kept. The panel's tests now record
+  every notice as it is given, rather than reading the toasts still drawn; twelve runs of the second then passed
+  while the full suite ran beside them. Not proven to be the whole cause.
 - A fourth test (`test_engine`: Codex notify and terminal activity) failed once in four full runs of the piloting
   session's check. The tests' own waits (16 places) now use the monotonic clock; three full runs passed after. Not
   proven to be the whole cause. In Loop 003 it failed once more, in one of eight full runs (Python 3.12, with the

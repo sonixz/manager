@@ -159,6 +159,24 @@ waiting. From the study, the cheap things Agent Manager GD has and 0.2.1 had not
 </ul>
 <p>At 80 columns the session pane keeps 49 columns; <code>z</code> gives it the whole width.</p>
 
+<h2>After the check: the keys go where you are about to type</h2>
+<p>The piloting session ran <code>manager panel</code> in a real terminal before the push and found one fault of use.
+After making a session with <code>n</code> (a name, Enter), the keys stayed in the tree, so the first words typed
+there went to its one-letter commands: « echo » opened the rename dialog. That is the owner's « I type and nothing
+appears » again, one step later.</p>
+<ul>
+<li><strong>A session made here gets the keys:</strong> with <code>n</code>, a fork, a resume or a restart, it is shown
+on the right and given the keys, and the status line says « Keys go to « name » now » for a few seconds.</li>
+<li><strong>At the start,</strong> the keys go to an obvious session: the one shown when the panel was last closed,
+else the only one, and only if its program runs. With several and none remembered, the tree keeps them.</li>
+<li><strong>A key the tree has no command for</strong> says so, with the way to the session.</li>
+<li><strong>Restart asks</strong> when the program runs: it ends the program and starts it on a fresh conversation.
+The other letters that change a session already asked (stop, archive, remove, wrap-up, resume) or opened a dialog
+that Escape cancels (rename, move, fork, new).</li>
+</ul>
+<p>The rule behind it: in a session, a stray key shows where it was typed and can be wiped out before Enter; in the
+tree, a letter is a command. When in doubt, the keys go to the session.</p>
+
 <h2>What went wrong on the way</h2>
 <ul>
 <li><strong>Targets.</strong> <code>set-option -t =name</code> reads <code>=name</code> as a pane and finds no session:
@@ -207,7 +225,8 @@ keeps the installed tools</td><td class="num">5</td></tr>
 <tr><td>Without Textual or tmux: links (joined, followed at the edge, not followed past it, schemes, order), opening
 only web links, the panel session's name and attach, the engine's record naming its tmux server, no bare tmux in the
 panel's sources, the tree's lines, the status line, the pane's words</td><td class="num">11</td></tr>
-<tr><td><strong>Total, offline</strong>, passing on Python 3.12 and 3.13, with the panel's extra and without it</td><td class="num"><strong>150</strong></td></tr>
+<tr><td>After the check: a session made with <code>n</code> takes the keys (the tree, and a real terminal where the first words typed reach it); where the keys go at the start; restart asks, and a stray key is said</td><td class="num">3</td></tr>
+<tr><td><strong>Total, offline</strong>, passing on Python 3.12 and 3.13, with the panel's extra and without it</td><td class="num"><strong>153</strong></td></tr>
 </table></div>
 <p>The run in a real terminal is <a href="https://github.com/sonixz/manager/blob/main/docs/run-loop-003.md">docs/run-loop-003.md</a>.
 A fresh clone, <code>pip install ".[panel]"</code>, then <code>manager panel</code>:</p>

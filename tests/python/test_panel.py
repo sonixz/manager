@@ -72,7 +72,18 @@ class PanelTest(unittest.IsolatedAsyncioTestCase):
             shutil.rmtree(self.tmp, ignore_errors=True)
 
     def panel(self, **kw):
-        return Panel(self.client, home=self.home, here=self.work, refresh_s=0.3, light=kw.pop("light", False), **kw)
+        app = Panel(self.client, home=self.home, here=self.work, refresh_s=0.3, light=kw.pop("light", False), **kw)
+        # every notice, as it is given: a toast lives a few seconds, and a busy machine may draw the screen later than
+        # that (two tests failed now and then reading only the toasts still shown)
+        self.notices: list[str] = []
+        given = app.notify
+
+        def notify(message, *args, **kwargs):
+            self.notices.append(str(message))
+            return given(message, *args, **kwargs)
+
+        app.notify = notify  # type: ignore[method-assign]
+        return app
 
     async def see(self, app, pilot, *texts, timeout=15.0, gone=()):
         """Waits until every text is on the screen (and none of `gone`); returns the screen."""
@@ -84,7 +95,8 @@ class PanelTest(unittest.IsolatedAsyncioTestCase):
             shown = screen_text(app) + "\n".join(n.message for n in app._notifications)
             self.screens.append(shown)
             one = flat(shown)
-            if all(t in one for t in texts) and not any(g in one for g in gone):
+            ever = flat(shown + "\n".join(getattr(self, "notices", [])))
+            if all(t in ever for t in texts) and not any(g in one for g in gone):
                 return shown
         self.fail(f"not seen: {texts} (or still there: {gone}) on\n{shown}")
 

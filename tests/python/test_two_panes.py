@@ -104,6 +104,9 @@ class TwoPanesTest(unittest.TestCase):
         name = self.wait(self.panel_name, 30, "the panel session")
         self.layout = Layout(self.engine_tmux, name)
         self.wait(lambda: "Ctrl+Space" in self.screen(), 20, "the status line")
+        # the tree has read the engine once, with no session yet: where the keys go at the start is settled (the
+        # tree keeps them), and the sessions the tests make later do not take them
+        self.wait(lambda: "No session yet" in self.screen(), 20, "the empty tree")
         rec = engine.read_record(self.home)
         cfg = config.load(self.env())
         with open(cfg.token_path, encoding="utf-8") as f:
@@ -239,6 +242,20 @@ class TwoPanesTest(unittest.TestCase):
         self.assertEqual(int(self.engine_tmux.run("display-message", "-p", "-t", lay.session_pane, "#{pane_width}").strip()), 80)
         self.keys("C-Space")
         self.wait(lambda: not lay.zoomed() and lay.focused() == "tree", said="the tree back")
+        # n, a name, Enter: the new session gets the keys, so the first words typed reach it (the owner's « I type
+        # and nothing appears » after making one)
+        self.type("n")
+        self.wait(lambda: "Start a session" in self.screen(), said="the new-session dialog")
+        self.type("Made")
+        self.keys("Enter")
+        made = self.wait(lambda: next((x for g in self.client.tree()["groups"] for x in g["sessions"] if x["name"] == "Made"), None), said="made")  # fmt: skip
+        self.wait(lambda: lay.focused() == "session" and self.nested_on() == f"am_{made['id']}", said="the keys to the new session")  # fmt: skip
+        self.wait(lambda: "Keys go to « Made » now" in self.screen(), said="the status line says so")
+        self.wait(lambda: "$" in self.session_screen(made["id"]), said="its prompt")
+        self.type("echo made-$((6*7))")
+        self.keys("Enter")
+        self.wait(lambda: "made-42" in self.session_screen(made["id"]), said="the first words in the new session")
+        self.assertEqual(self.client.session(a["id"])["name"], "Narrow", "nothing typed went to the tree")
         # the person closes the terminal: the panel session ends, nothing else
         self.term("kill-server")
         self.wait(lambda: not self.panel_name(), said="the panel session gone with its terminal")

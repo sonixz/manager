@@ -284,3 +284,30 @@ def status_text(s: dict[str, Any] | None, waiting: int) -> str:
     if waiting:
         out.append(f"{waiting} waiting for you")
     return " · ".join(out)
+
+
+def restart_question(s: dict[str, Any]) -> str:
+    """Restart ends a running program: asked first (a stray r in the tree must not end an agent at work)."""
+    return f"Restart « {s.get('name')} »? Its program ends and starts again, on a fresh conversation (u resumes one). y: restart · n: no"
+
+
+def typing_note(name: str) -> str:
+    """The status line, for a few seconds, when the panel itself gives a session the keys."""
+    return f"Keys go to « {cut(name, 16)} » now"  # the line goes on with « Ctrl+Space to the tree »; 80 columns fit
+
+
+def start_choice(rows: list[Row], last: str) -> dict[str, Any] | None:
+    """The session that gets the keys when the panel opens, or None (the tree keeps them).
+
+    The rule: someone who starts typing is never surprised. In a session, a stray key shows where it was typed and
+    can be wiped out; in the tree, a letter is a command. So the keys go to a session when there is an obvious one: the
+    one shown when the panel was last closed, else the only session there is; in both cases only when its program
+    runs. With several sessions and none remembered, the tree keeps them, and says so."""
+    sessions = [r.session for r in rows if r.session is not None]
+    runs = [x for x in sessions if x.get("state") == "running" and x.get("activity") != "exited"]
+    by_id = {str(x.get("id")): x for x in runs}
+    if last in by_id:
+        return by_id[last]
+    if len(sessions) == 1 and runs:
+        return runs[0]
+    return None

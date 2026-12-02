@@ -8,10 +8,12 @@ they are open, and give it back.
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Callable
 
 from rich.text import Text
 from textual import work
+from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
@@ -21,7 +23,7 @@ from textual.widgets.option_list import Option
 
 from ..client import Client, EngineError
 from . import view
-from .app import CSS, STATE_COLOURS, THEMES, Choose, Confirm, Keys, NewSession, keep_theme, kept_theme
+from .app import CSS, STATE_COLOURS, THEMES, Choose, Confirm, Keys, NewSession, keep, keep_theme, kept, kept_theme
 from .layout import FOCUS_WORDS, Layout, open_link, opener
 
 TREE_CSS = """
@@ -34,6 +36,7 @@ ToastRack { align: left bottom; }
 Toast { width: 100%; max-width: 100%; margin: 0; }
 """
 SHOW_DELAY_S = 0.12  # the right pane follows the cursor once it rests a moment (holding ↓ does not switch at each row)
+NOTE_S = 6.0  # how long the status line says where the keys went, when the panel moved them itself
 
 
 class AskText(ModalScreen["str | None"]):
@@ -128,6 +131,11 @@ class TreeScreen(Screen):
         self._select_after = ""
         self._last_error = ""
         self._status: str | None = None
+        self._note = ""
+        self._note_timer: Any = None
+        self._focus_after = ""  # a session made or started from here gets the keys as soon as it is in the tree
+        self._opened = False  # the first reading of the tree decides where the keys go (view.start_choice)
+        self._tmux_lock = threading.Lock()
 
     @property
     def client(self) -> Client:
@@ -182,6 +190,11 @@ class TreeScreen(Screen):
         self._last_error = ""
         self.folded = {str(g.get("name")) for g in tree.get("groups", []) if g.get("name") and g.get("folded")}
         self.rows = view.tree_rows(tree)
+        if not self._opened:
+            self._opened = True
+            first = view.start_choice(self.rows, str(kept(self.app.home).get("shown", "")))  # type: ignore[attr-defined]
+            if first is not None:
+                self._select_after = self._focus_after = "s:" + str(first["id"])
         self.show_rows()
 
     def room(self) -> int:
@@ -217,6 +230,11 @@ class TreeScreen(Screen):
             elif keys:
                 t.move_cursor(row=min(max(was, 0), len(keys) - 1), animate=False)
         self.shown_rows = rows
+        if self._focus_after and self._focus_after == self.current_key():
+            self._focus_after = ""
+            s = self.selected_session()
+            if s is not None:
+                self.into(s)
         self.after_move(at_once=not self.shown_target)
 
     def current_key(self) -> str:
@@ -243,7 +261,7 @@ class TreeScreen(Screen):
     def after_move(self, at_once: bool = False) -> None:
         s = self.selected_session()
         self.query_one("#tree-detail", Static).update(self.detail(s))
-        status = view.status_text(s, view.waiting_count(self.rows))
+        status = self._note or view.status_text(s, view.waiting_count(self.rows))
         if status != self._status:
             self._status = status
             self.layout_call(self.panes.set_status, status)
@@ -261,6 +279,35 @@ class TreeScreen(Screen):
             return
         self.shown_target = f"am_{s['id']}"
         self.layout_call(self.panes.show, self.shown_target, str(s.get("name", "")))
+        self.remember(str(s["id"]))
+
+    def into(self, s: dict[str, Any]) -> None:
+        """Shows `s` on the right and gives it the keys, saying so: what the person types next reaches it."""
+        self.shown_target = f"am_{s['id']}"
+        self.layout_call(self.show_and_focus, self.shown_target, str(s.get("name", "")))
+        self.remember(str(s["id"]))
+        self.note(view.typing_note(str(s.get("name", ""))))
+
+    def show_and_focus(self, tmux_name: str, label: str) -> None:
+        self.panes.show(tmux_name, label)
+        self.panes.focus_session()
+
+    def note(self, text: str) -> None:
+        """Says `text` on the status line for a few seconds, in place of the usual words."""
+        self._note = text
+        if self._note_timer is not None:
+            self._note_timer.stop()
+        self._note_timer = self.set_timer(NOTE_S, self.end_note)
+        self.after_move(at_once=True)
+
+    def end_note(self) -> None:
+        self._note = ""
+        self.after_move(at_once=True)
+
+    def remember(self, sid: str) -> None:
+        if sid != getattr(self, "_remembered", ""):
+            self._remembered = sid
+            keep(self.app.home, shown=sid)  # type: ignore[attr-defined]
 
     def detail(self, s: dict[str, Any] | None) -> str:
         if s is None:
@@ -283,9 +330,27 @@ class TreeScreen(Screen):
     @work(thread=True, group="tmux")
     def layout_call(self, fn: Callable[..., Any], *args: Any) -> None:
         try:
-            fn(*args)
+            with self._tmux_lock:  # one tmux step at a time: a zoom read then changed by two threads would undo itself
+                fn(*args)
         except Exception as e:  # tmux said no: said once, the tree keeps going
             self.app.call_from_thread(self.failed, e)
+
+    # ------------------------------------------------------------------ a letter that is not a command
+    def on_key(self, event: events.Key) -> None:
+        """Letters are the tree's commands. Any other key typed here is said to land in the tree, with the way to the
+        session: typing that seems to go nowhere is how the panel of 0.2.1 lost its owner's words."""
+        if not event.is_printable or event.key in self.command_keys():
+            return
+        s = self.selected_session()
+        where = f"Enter: type in « {view.cut(str(s.get('name', '')), 24)} »" if s else "n: start a session"
+        self.notify(f"That key went to the tree, where letters are commands. {where} · ? the keys.", timeout=6)
+
+    def command_keys(self) -> set[str]:
+        keys = {"space", "escape", "tab"}
+        for b in self.BINDINGS:
+            if isinstance(b, Binding):
+                keys.update(k.strip() for k in b.key.split(","))
+        return keys
 
     # ------------------------------------------------------------------ actions
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
@@ -360,8 +425,9 @@ class TreeScreen(Screen):
         self.dialog(NewSession(app.here, app.tools, groups, parents, group=r.group if r else ""), made)
 
     def created(self, s: dict[str, Any]) -> None:
-        self._select_after = "s:" + str(s.get("id", ""))
-        self.notify(f"« {s.get('name')} » started: Enter to type in it.")
+        """A session made here (n, f): the cursor goes to it and it gets the keys, said on the status line."""
+        self._select_after = self._focus_after = "s:" + str(s.get("id", ""))
+        self.notify(f"« {s.get('name')} » started: what you type now reaches it. Ctrl+Space: back to the tree.")
 
     def action_links(self) -> None:
         s = self.selected_session()
@@ -422,7 +488,7 @@ class TreeScreen(Screen):
 
     def choose_conversation(self, s: dict[str, Any], convs: list[dict[str, Any]]) -> None:
         def go(conv: str) -> None:
-            self.act(lambda: self.client.resume(s["id"], conv), lambda _o: self.notify(f"« {s['name']} » resumed."), "resume")
+            self.act(lambda: self.client.resume(s["id"], conv), lambda _o: self.renew(s, "resumed"), "resume")
 
         if len(convs) <= 1:
             what = (
@@ -431,7 +497,7 @@ class TreeScreen(Screen):
                 else ("a fresh start (a shell has no conversation)" if s.get("tool") == "shell" else "its latest conversation")
             )
             self.ask_then(f"Resume « {s['name']} » on {what}? Its program starts again. y: resume · n: no",
-                          lambda: self.client.resume(s["id"]), "resume", lambda _o: self.notify(f"« {s['name']} » resumed."))  # fmt: skip
+                          lambda: self.client.resume(s["id"]), "resume", lambda _o: self.renew(s, "resumed"))  # fmt: skip
             return
         options = [
             (
@@ -464,13 +530,21 @@ class TreeScreen(Screen):
 
     def action_restart(self) -> None:
         s = self.selected_session()
-        if s:
-            self.act(lambda: self.client.restart(s["id"]), lambda _o: self.renew(s), "restart")
+        if not s:
+            return
+        fn, done = (lambda: self.client.restart(s["id"])), (lambda _o: self.renew(s, "started again"))
+        if s.get("state") == "running":  # a fresh start ends the program at work: asked first
+            self.ask_then(view.restart_question(s), fn, "restart", done)
+        else:
+            self.act(fn, done, "restart")
 
-    def renew(self, s: dict[str, Any]) -> None:
-        self.notify(f"« {s['name']} » started again.")
-        self.shown_target = ""  # attach again: its tmux session is a new one
-        self.show_session()
+    def renew(self, s: dict[str, Any], how: str) -> None:
+        """Restarted or resumed: shown again (its tmux session may be a new one) and given the keys."""
+        self.notify(f"« {s['name']} » {how}: what you type now reaches it. Ctrl+Space: back to the tree.")
+        if self.selected_session() is not None and self.selected_session()["id"] == s["id"]:  # type: ignore[index]
+            self.into(s)
+        else:
+            self._select_after = self._focus_after = "s:" + str(s["id"])
 
     def action_archive(self) -> None:
         s = self.selected_session()

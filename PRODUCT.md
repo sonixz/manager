@@ -71,6 +71,7 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | See another session | time from the key to the right pane showing it | 0.23 s in the test, 0.12 s of it waiting for the cursor to rest |
 | Copy a login link | keys from the tree | 2 (`l`, Enter), a long link whole, never selected across wrapped lines |
 | Answer an agent's approval | keys, from the session pane | the agent's own (Enter), as in a terminal: tried with a real Claude Code session |
+| Type into a session just made | keys between Enter in the dialog and the first word reaching it | 0: it gets the keys, and the status line says so |
 
 ## User journey
 

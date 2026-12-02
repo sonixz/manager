@@ -28,7 +28,7 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   records in SQLite; their state from the agents' own hooks; a local HTTP API for everything done to a session; an
   MCP server with seven tools, through which an agent starts children and writes to them; a token per session,
   checked by the engine; the panel in the terminal.
-- **How it was checked:** 150 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
+- **How it was checked:** 153 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
@@ -123,14 +123,27 @@ The panel is two panes in tmux, on the engine's own tmux server:
 | tree | ↑ ↓ (or a click) | choose a session: the right pane shows it at once |
 | tree | Enter | into the session: from then on, **everything you type reaches it**: letters, Enter, Escape, arrows, Ctrl keys, a paste |
 | tree | ← → (Enter on a group) | fold or unfold a group |
-| tree | `n` | start a session: name, tool (those not installed are marked), folder (a relative one is taken from where the panel is), level, access, group, parent |
+| tree | `n` | start a session: name, tool (those not installed are marked), folder (a relative one is taken from where the panel is), level, access, group, parent; Enter in the name starts it, and it gets the keys |
 | tree | `l` | the links on the session's screen, the newest first, a long one whole: Enter copies it, `o` opens it in your browser |
 | tree | `e`, `g` | rename; move to a group (or to a new one, by its name) |
 | tree | `u`, `f`, `w` | resume (its latest conversation, or one you choose); fork (a new session from a copy of its conversation); wrap up (it writes its summary, then is archived) |
-| tree | `s`, `r`, `x`, `d` | stop, restart, archive (kept), remove and forget; each asks once except restart |
+| tree | `s`, `r`, `x`, `d` | stop, restart, archive (kept), remove and forget; each asks once (restart only when its program runs) |
 | tree | `z` | hide the tree: the session takes the whole width (a narrow terminal); Ctrl+Space brings the tree back |
 | tree | `?`, Ctrl+T, `q` | every key; light or dark; quit the panel (the engine and the sessions keep running) |
 | session | Ctrl+B | tmux's own prefix, as when you attach by hand: Ctrl+B Ctrl+B sends Ctrl+B to the program (Claude Code uses it to send a command to the background) |
+
+**Where the keys go.** The rule is that someone who starts typing is never surprised:
+- **A session you make** with `n`, fork with `f`, resume with `u` or restart with `r` gets the keys at once. The
+  status line says « Keys go to « name » now », so the first words you type reach it.
+- **When the panel opens,** the keys go to a session if there is an obvious one: the one shown when the panel was
+  last closed (kept in `panel.json`), else the only session there is, in both cases only if its program runs.
+  Otherwise the tree keeps them.
+- **In the tree,** a key that is not one of its commands is not lost silently: a notice says it landed in the tree,
+  and that Enter types in the session. Every letter that changes a session either asks first (`s`, `x`, `d`, `w`,
+  `u`, and `r` when the program runs) or opens a dialog that Escape cancels (`e`, `g`, `f`, `n`).
+
+Why a session rather than the tree when in doubt: in a session, a stray key shows where it was typed and can be
+wiped out before Enter; in the tree, a letter is a command.
 
 **The tree.** Each row shows the state's mark (● working, ◆ waits for you, ✓ done, ○ ready, ✕ ended), the tool
 (✻ Claude Code, ◎ Codex, ❯ shell), the name, and `?` for a session that asks before every change or `!` for one that
@@ -266,7 +279,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 150 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 153 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 

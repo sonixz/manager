@@ -105,26 +105,37 @@ def screen_text(app: App) -> str:
     return "\n".join(console.export_text().split("\n")[:height]) + "\n"
 
 
-def kept_theme(home: str) -> str:
-    """The theme chosen the last time (panel.json in the data folder), else the dark one."""
+def kept(home: str) -> dict[str, Any]:
+    """What the panel kept for its next opening (panel.json in the data folder): the theme, the session shown last."""
     try:
         with open(os.path.join(home, "panel.json"), encoding="utf-8") as f:
-            kept = str(json.load(f).get("theme", ""))
-    except (OSError, ValueError, AttributeError):
-        kept = ""
-    return kept if kept in THEMES else THEMES[0]
+            out = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return out if isinstance(out, dict) else {}
 
 
-def keep_theme(home: str, theme: str) -> str:
-    """Keeps the theme for the next opening; says why when it cannot ('' when it was kept)."""
+def keep(home: str, **values: str) -> str:
+    """Keeps these values beside the others; says why when it cannot ('' when they were kept)."""
     if not home:
         return ""
     try:
         with open(os.path.join(home, "panel.json"), "w", encoding="utf-8") as f:
-            json.dump({"theme": theme}, f)
+            json.dump({**kept(home), **values}, f)
     except OSError as exc:
-        return f"The theme could not be kept: {exc.strerror}"
+        return f"The panel's choices could not be kept: {exc.strerror}"
     return ""
+
+
+def kept_theme(home: str) -> str:
+    """The theme chosen the last time, else the dark one."""
+    theme = str(kept(home).get("theme", ""))
+    return theme if theme in THEMES else THEMES[0]
+
+
+def keep_theme(home: str, theme: str) -> str:
+    """Keeps the theme for the next opening; says why when it cannot ('' when it was kept)."""
+    return keep(home, theme=theme)
 
 
 def run_attach(command: list[str], env: dict[str, str]) -> int:
@@ -467,8 +478,13 @@ class PanelScreen(Screen):
 
     def action_restart(self) -> None:
         s = self.selected_session()
-        if s:
-            self.act(lambda: self.client.restart(s["id"]), lambda _o: self.notify(f"« {s['name']} » started again."), "restart")
+        if not s:
+            return
+        fn, done = (lambda: self.client.restart(s["id"])), (lambda _o: self.notify(f"« {s['name']} » started again."))
+        if s.get("state") == "running":  # its program runs: a fresh start ends it, and its conversation goes on elsewhere
+            self.ask_then(view.restart_question(s), fn, "restart", done)
+        else:
+            self.act(fn, done, "restart")
 
     def action_attach(self) -> None:
         s = self.selected_session()
