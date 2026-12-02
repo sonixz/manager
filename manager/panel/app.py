@@ -210,7 +210,7 @@ class NewSession(ModalScreen["dict[str, Any] | None"]):
                 yield Select(tools, value=default_tool, allow_blank=False, id="tool")
             with Horizontal(classes="row tight"):
                 yield Static("Folder", classes="label")
-                yield Input(value=self.here, id="folder")
+                yield Input(value=view.folder(self.here), id="folder")
             yield Static(Text(f"the panel is in {view.folder(self.here)}: a relative folder is taken from there"), classes="hint")
             with Horizontal(classes="row tight"):
                 yield Static("Level", classes="label")
@@ -598,7 +598,8 @@ class SessionsScreen(PanelScreen):
             if x
         )
         line3 = view.folder(str(s.get("cwd", "")))
-        d.update(Text(f"{view.cut(line1, 200)}\n{line2}\n{line3}"))
+        room = max(20, self.app.size.width - 6)  # one line each: a long message is cut, never wrapped
+        d.update(Text(f"{view.cut(line1, room)}\n{view.cut(line2, room)}\n{view.shortened(line3, room)}"))
 
     def on_data_table_row_highlighted(self, _event: DataTable.RowHighlighted) -> None:
         self.show_detail()
