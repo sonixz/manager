@@ -31,13 +31,20 @@ jobs:
           ruff format --check manager/config.py manager/tokens.py manager/__main__.py tools
           tests/python/test_config.py tests/python/test_cli.py tests/python/test_tokens.py
           tests/python/test_store_compat.py tests/python/test_boundaries.py tests/python/test_check_public.py
-          tests/python/test_make_public.py
-      - name: Type check
-        run: mypy
-      - name: Tests
+          tests/python/test_make_public.py manager/client.py manager/panel tests/python/test_panel.py
+          tests/python/test_panel_command.py
+      - name: Tests, without the panel's extra (the panel's own tests are skipped)
         env:
           MANAGER_HOST_SAMPLE: "off"
         run: python -m unittest discover -s tests/python -t . -v
+      - name: The panel's extra
+        run: python -m pip install "textual==8.2.8"
+      - name: Type check
+        run: mypy
+      - name: Tests of the panel, with its extra
+        env:
+          MANAGER_HOST_SAMPLE: "off"
+        run: python -m unittest tests.python.test_panel tests.python.test_panel_command -v
       - name: Nothing private in the tracked files
         run: python tools/check_public.py
 
