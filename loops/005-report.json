@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-005",
+  "summary": "manAIger 0.5.0: each session gets its own access to the memory. When the owner names an archivist (MANAGER_MEMORY_URL, its owner token in a file named by MANAGER_MEMORY_TOKEN_FILE), the engine asks it for an access of each Claude Code or Codex session's own at every launch (POST /mcp/clients, level MANAGER_MEMORY_LEVEL, propose_items by default), writes the token to <home>/memory/<id>.token (0600) and gives the session the memory's MCP server as a stdio relay (manager/memory_relay.py) that reads that file; it takes the access back at archive and remove (DELETE /mcp/clients/<id>). A child started by an agent or a client gets its own. A start never waits more than 5 s: without an access the session starts and its record says why. GET /tree answers the family limits (M9) and whether the memory is on. Tried with the real archivist (scratch copy, own port and data folder) and stand-in agents: docs/run-loop-005.md. 184 tests; one known panel failure and one host-history failure seen once with Textual (passed 3 of 3 alone). No real agent, no real key. The commit the lab would pin: f116920 (code of f2860ec). Not pushed: the push of Loop 004 asked by the parent was paused by this workstation's auto mode.",
+  "delivered": [
+    "Settings MANAGER_MEMORY_URL, MANAGER_MEMORY_TOKEN_FILE, MANAGER_MEMORY_LEVEL, MANAGER_MEMORY_NAME: checked in config.py (a wrong value names its variable), printed by manager config (never the token), in .env.example and the README.",
+    "manager/memory.py: make an access (named manager · <origin> › <name> #<id6>), revoke one, the owner token read from its file at each call, a 5 s timeout, the session's token written once (0600, folder 0700).",
+    "manager/memory_relay.py: the memory's stdio MCP server for one session, posting to the archivist's /mcp with that session's token read from its file at each message; says when the access was taken back.",
+    "sessions.py: the access ensured at every launch (create, restart, resume, fork) of Claude Code and Codex; given in mcp.json or Codex's flags; revoked at archive, remove and a failed start; memory false at a start (children and forks follow); memory given or not, and why, on each session; deny rules on memory/ and the owner token file; memory tokens masked for clients; GET /tree limits and memory.",
+    "store.py: columns memory and memory_note; the source's brain_client holds the access's id.",
+    "Version 0.5.0; README, SECURITY, ARCHITECTURE (context and modules diagrams, a third flow), PRODUCT, STATUS, BACKLOG, CLAUDE.md, THIRD_PARTY_NOTICES, the front page, docs/run-loop-005.md, devlog/loop-005.html and its card."
+  ],
+  "changedFiles": [
+    "loops/005-mission.md",
+    "loops/005-report.json",
+    "manager/memory.py",
+    "manager/memory_relay.py",
+    "manager/sessions.py",
+    "manager/store.py",
+    "manager/api.py",
+    "manager/config.py",
+    "manager/__main__.py",
+    "manager/__init__.py",
+    "pyproject.toml",
+    ".env.example",
+    "tests/python/test_memory.py",
+    "README.md",
+    "SECURITY.md",
+    "ARCHITECTURE.md",
+    "PRODUCT.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "CLAUDE.md",
+    "THIRD_PARTY_NOTICES.md",
+    "index.html",
+    "docs/run-loop-005.md",
+    "devlog/loop-005.html",
+    "devlog/index.html"
+  ],
+  "decisions": [
+    "Confirmed (the owner's word of 2026-12-23, relayed): keep working, say only what blocks; Loop 004's three proposals stand as defaults, his to change.",
+    "Proposed: the engine calls the archivist's own routes itself (as Agent Manager GD does) rather than a program named in settings; other servers later.",
+    "PROPOSED, THE OWNER'S TO DECIDE: a session's level in the memory, propose_items by default.",
+    "Proposed: a stdio relay with a token file, for Claude Code and Codex alike, instead of an HTTP server with a header in the configuration.",
+    "PROPOSED, THE OWNER'S TO DECIDE: the access is taken back at archive and remove, kept at a stop.",
+    "Proposed: MANAGER_MEMORY_NAME defaults to memory; the hosted lab sets second-brain, the name its agents know."
+  ],
+  "tests": [
+    {
+      "command": "env -i HOME=<scratch> PATH=/usr/local/bin:/usr/bin:/bin TMUX_TMPDIR=<scratch> python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
+      "result": "passed",
+      "notes": "184 tests, OK, 30 skipped. A first run failed one test (every variable must be in .env.example); the four were added and the suite run again."
+    },
+    {
+      "command": "the same, with Textual 8.2.8 in a scratch virtual environment",
+      "result": "failed",
+      "notes": "184 ran, 2 failed, 7 skipped. test_panel's test_a_session_screen_says_it_is_a_view_and_passes_the_menu_keys: the known failure with an empty HOME, also at 0.3.0. test_host_history's test_a_busy_session_shows_in_the_readings_and_through_the_api: no session in the history once; alone, 3 passes of 3 right after; it reads by the wall clock, which steps on this machine; nothing it uses changed in this loop."
+    },
+    {
+      "command": "python3 -m unittest tests.python.test_memory",
+      "result": "passed",
+      "notes": "12 tests with a stand-in archivist: own access through the relay and no token in the configuration; a child's own access, the parent's removal takes back the parent's only; archive, resume, restart; archivist down, slow, refusing; no setting, no call; memory false and children; owner token in no file, environment or start command, deny rules; tree limits; masking; the settings."
+    },
+    {
+      "command": "uvx ruff check . ; uvx ruff format (new files) ; uvx mypy",
+      "result": "passed",
+      "notes": "All checks passed; mypy: no issues in 29 source files (memory.py and memory_relay.py typed)."
+    },
+    {
+      "command": "python3 tools/check_public.py <git archive of f116920>",
+      "result": "passed",
+      "notes": "nothing found (in the worktree only its own .git file)."
+    },
+    {
+      "command": "the real archivist 0.1.0 (scratch copy, port 8771, its own data folder, a made-up owner token) and this engine (port 8742, socket mgr-loop005, its own folder), stand-in claude and codex, driven by HTTP; the relay started as each session's configuration names it",
+      "result": "passed",
+      "notes": "docs/run-loop-005.md: own access per session; 13 tools and overview through the relay; the child's own access and its proposal filed under it; the parent's removal takes back its own only; archive and resume; memory false; archivist stopped: start in 0.1 s, said why; owner token in neither transcript nor log. Both engines stopped by their own pid and record; the run's tmux server ended."
+    },
+    {
+      "command": "a real Claude Code or Codex session using the memory through the engine",
+      "result": "not_run",
+      "notes": "No real agent in this loop (the brief's limit)."
+    },
+    {
+      "command": "the suite on Python 3.13 and in CI",
+      "result": "not_run",
+      "notes": "Only 3.12.3 here; nothing of this loop pushed."
+    }
+  ],
+  "blockers": [
+    "The push of the branch up to 3fa3e98 (Loop 004's report), asked by the parent session with the owner's go, was paused by this workstation's auto mode before it ran: the owner allows it when Claude Code asks, or runs it himself."
+  ],
+  "remainingWork": [
+    "The owner's decisions: memory level (propose_items), a stop taking the access back or not; Loop 004's three defaults.",
+    "A real agent using the memory through the engine; the hosted lab's check of it (MANAGER_MEMORY_NAME=second-brain there).",
+    "Memory tokens readable by another session's own program (M10).",
+    "Other MCP servers for a session; removing a revoked client (M12).",
+    "The test_host_history failure seen once with Textual; the known panel test.",
+    "Python 3.13 and CI."
+  ],
+  "recommendedNextSteps": [
+    "Push the branch up to 3fa3e98 (the owner's go) so the hosted lab pins 0.4.0; later 0.5.0 once accepted.",
+    "The hosted lab tries 0.5.0 on a bench: MANAGER_MEMORY_URL at its archivist, the owner token file, MANAGER_MEMORY_NAME=second-brain; a check line for the access made and taken back.",
+    "Next loop by the directive: repositories and GitHub."
+  ],
+  "reportedAt": "2026-12-23",
+  "submittedBy": "Claude Code (Claude Opus 5.5), Agent Manager session « Manager — client mode for an outside assistant »",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}
