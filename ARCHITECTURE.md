@@ -2,11 +2,11 @@
 
 How manAIger is built: the engine of Loop 001, the panel of Loops 002 and 003, the clients from outside of
 Loop 004, each session's own access to the memory of Loop 005, the repositories and GitHub of Loop 006, and the
-launch parameters of a client's sessions of Loop 007. Every
+launch parameters of a client's sessions of Loop 007, and the secrets by name of Loop 008. Every
 fact here was checked in the code of this repository (package `manager/`); the decisions it rests on are told in the
 devlog ([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html),
 [Loop 004](devlog/loop-004.html), [Loop 005](devlog/loop-005.html), [Loop 006](devlog/loop-006.html),
-[Loop 007](devlog/loop-007.html)).
+[Loop 007](devlog/loop-007.html), [Loop 008](devlog/loop-008.html)).
 
 ## System context
 
@@ -375,6 +375,11 @@ that exists, a folder that is not empty, public or writing not allowed by the po
 `"repo"` afterwards (the session's git uses the new key).
 
 ## Constraints and trade-offs
+
+- **Secrets by name, no vault** (Loop 008). `secretgate.py` checks names, runs the owner's provider, keeps each start's
+  values with a single-use ticket in memory, and writes the journal (table `secret_journal`); `secret_launch.py` trades
+  the ticket and execs the program. The values are asked in `create`, `restart` and `_launch` (resume) before the tmux
+  call, so a provider that cannot give them changes nothing.
 
 - **A client's launch parameters have two keys** (Loop 007). `full` for a client needs the engine's setting
   `MANAGER_CLIENT_FULL`, read from the environment at the start and never changeable through the API, and the cap the

@@ -100,6 +100,11 @@ Listed so that nobody is surprised.
   keeps it there. A token with fewer scopes (`repo`, `admin:public_key`) limits what a leak opens.
 - **A deploy key with write access lets a session push to that repository whatever its git rights:** the deny rules on
   `git push` meet Claude Code's own tools only. That is why the policy gives read-only keys by default.
+- **A secret given to a session** (since 0.8.0) is readable by that session's program, as it must be, and by any
+  program of the same user while the session runs (its environment in `/proc`). The launcher's ticket is on its
+  command line for at most 90 seconds: a program of the same user can see it and trade it first; the session then
+  does not start, and says so. The provider's command runs as the engine's user, so whatever reaches it — a token
+  file, a rule of the machine — a session's program can reach too, while engine and sessions are one user.
 - **`full` for a client's sessions** (since 0.7.0, only with `MANAGER_CLIENT_FULL=on` and the owner's cap `full`):
   nothing is asked, so whatever the agent decides runs, within the deny rules and the `contained` keys, which Claude
   Code applies in every mode. Neither stops a script the agent writes: only the sandbox (`sandbox` in the profile) or

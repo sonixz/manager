@@ -1,11 +1,11 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 007, 2026-12-23 (Loops 004
-to 007 not accepted by the owner yet; 005, 006 and 007 are on the branch only, not pushed).
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 008, 2026-12-23 (Loops 004
+to 008 not accepted by the owner yet; 005 to 008 are on the branch only, not pushed).
 
 ## In one line
 
-Version 0.7.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.8.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -23,9 +23,42 @@ Since Loop 007 (0.7.0), a client's sessions have launch parameters: the level `f
 `MANAGER_CLIENT_FULL` says the machine is a sandbox and the owner gave that cap, a file access (`contained` by
 default) and the sandbox as the floor of every session it starts, and `applies` in the owner's API (M13).
 
+Since Loop 008 (0.8.0), a session can be given secrets by name: the values come from a provider the owner names
+(`MANAGER_SECRETS_COMMAND`), are asked before anything is made, and reach the program through a launcher and a
+single-use ticket, in no file; a journal without values; a client only names its profile holds.
+
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 008
+
+The hosted lab's step D, relayed on 2026-12-23. The run is [docs/run-loop-008.md](docs/run-loop-008.md); the tests
+are `tests/python/test_secrets.py`, with a stand-in provider (a vault open or closed) and a stand-in tool that prints
+what it was given.
+
+| What | How it was verified |
+|---|---|
+| A session started with `secrets` gets the values in its program's environment, and `MANAGER_SECRETS` names them | `test_secrets.py`, the run |
+| The value is in no file of the engine's folder, not in tmux's environment (global or the session's), on no process's command line, in no answer, not in the engine's log | `test_secrets.py`, the run |
+| A closed vault refuses the start (409) with its sentence, and nothing is made; a missing name is refused by name; no provider is refused naming `MANAGER_SECRETS_COMMAND`; each is a journal line | `test_secrets.py`, the run |
+| A session without secrets has no launcher, and the provider is not called | `test_secrets.py` |
+| Names set later apply from the next start; a restart with the vault closed is refused and the running session is left as it was | `test_secrets.py`, the run |
+| A ticket works once, and not after its life; the journal says given and expired, never a value | `test_secrets.py` |
+| The launcher with a used or unknown ticket does not start the program, and says why | `test_secrets.py` |
+| Names are checked: reserved ones, `MANAGER_…`, lower case, more than 32 | `test_secrets.py` |
+| A client gets only names its profile holds, only those it asks for (none by default); a name not in its profile is refused; what it reads of the session's screen masks the value | `test_secrets.py` |
+| A session's own token cannot give its child a secret | `test_secrets.py` |
+| `MANAGER_SECRETS_COMMAND` is an absolute path or nothing | `test_secrets.py`, `test_config.py` (in `.env.example`) |
+
+Tests: 215, offline (10 new). Full runs on Python 3.12.3, after the last change to the code:
+- without the panel's library: 215 run, all passed, 30 skipped;
+- with it (Textual 8.2.8): 215 run, 1 failed, 7 skipped. The failure, `test_tree`'s « a session made here gets the
+  keys », saw the session shown but not yet given the keys; this loop changed nothing the panel uses, the run shared
+  the machine with this loop's real run, and alone it passed three times out of three.
+
+Lint (`ruff check`), format of the new files, `mypy` (34 files, the two new modules typed): clean. `tools/check_public.py` on a copy of the files: the same two findings as Loop 006, in
+`loops/006-mission.md` as saved; nothing in Loop 008's files.
 
 ## Verified in Loop 007
 

@@ -10,7 +10,7 @@ agent start and steer agents of its own,** and a panel in the terminal to see an
 [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md)
 
 manAIger is the engine of Agent Manager GD, a desktop app, extracted into a repository of its own. It is young:
-version 0.7.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
+version 0.8.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
 - the sessions as a narrow tree on the left;
 - the selected session on the right, as its real terminal: what you type there reaches the agent;
 - one key, Ctrl+Space, moves between the two.
@@ -23,6 +23,8 @@ Code or Codex session gets an access of its own to it: [below](#each-session-its
 0.6.0 a repository is connected with a key of its own, and a client the owner allowed can create one on GitHub:
 [below](#repositories-and-github). Since 0.7.0 a client's profile holds a file access and the sandbox for its sessions,
 the owner can give it the level `full` on a machine set as a sandbox, and the owner's API says what applies to it.
+Since 0.8.0 a session can be given secrets by name, from a provider you name; the engine keeps none:
+[below](#secrets-given-to-a-session).
 
 ![The panel: the tree on the left; on the right a real Claude Code session asks before writing a file, and the answer is typed there](devlog/img/loop-003-b-approval.png)
 
@@ -37,7 +39,7 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   program; a record of every stop; each session's own access to the memory (an archivist); repositories connected
   with a key of their own, used by the sessions in their folder, and repositories created on GitHub in recorded steps,
   by the owner or a client he allowed; the panel in the terminal.
-- **How it was checked:** 205 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
+- **How it was checked:** 215 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
@@ -200,6 +202,37 @@ before anything is made; a visibility is never changed. GitHub's SSH host keys c
 HTTPS) into the engine's `known_hosts` before the first SSH contact, and a known key that differs stops it. At the
 end the repository is ticked for the client, and `start_session` with `"repo"` works there. `repo_status` gives the
 steps, or a repository's branches; `GET /provisions` lists them all for you.
+
+## Secrets given to a session
+
+Since 0.8.0. A session holds the **names** of the secrets it needs; the engine keeps **no value and no vault**. The
+values come from a **provider** you name, `MANAGER_SECRETS_COMMAND`: an absolute path to a program the engine runs
+without a shell, with an environment of four variables, giving it on its standard input
+
+```json
+{"names": ["API_KEY"], "session": {"id": "1a2b3c4d", "name": "Fix the cart"}}
+```
+
+and reading on its standard output either `{"values": {"API_KEY": "…"}}` or `{"error": "the vault is closed"}`. The
+program decides how it reaches its vault: the engine holds no credential for it.
+
+- **When:** at each start, restart and resume, before anything is made. A provider that answers an error, misses a
+  name, fails or takes more than 10 seconds refuses the start (409), with its sentence; nothing is made, and a
+  session that runs is left as it was.
+- **How the values reach the program:** they stay in the engine's memory with a single-use ticket of 90 seconds. The
+  session's command is put behind a launcher (`manager/secret_launch.py <port> <ticket> -- <program>`), which trades
+  the ticket on 127.0.0.1 (`POST /secret-ticket`, no token: the ticket is the right), sets the values in its own
+  environment with `MANAGER_SECRETS` (the names) and becomes the program. No file, no database, no log, not tmux's
+  environment, not a command line holds a value. Without them the program does not start, and its screen says why.
+- **Setting them:** `POST /sessions` with `"secrets": ["API_KEY"]`, or `POST /sessions/<id>/secrets` with
+  `{"names": [...]}`, which applies from its next start. A name is like `API_KEY` (capitals, digits, `_`); `PATH`,
+  `HOME`, `LD_PRELOAD`, `GIT_SSH_COMMAND` and the like, and every `MANAGER_…` name, are refused; 32 at most.
+- **The journal:** `GET /secrets` says whether a provider is set and the last 50 lines: when, which session, which
+  names, given, refused (with the provider's sentence) or expired. Never a value.
+- **Who gets them:** the owner's sessions, as he sets them. A client from outside only names its profile holds
+  (`"profile": {"secrets": ["API_KEY"]}`), and only those its `start_session` asks for: none by default. A session
+  started by an agent, and a fork, get none. What a client reads is masked with every value given since the engine
+  started (their digests, in memory).
 
 ## First steps on a fresh machine
 
@@ -414,6 +447,7 @@ Environment variables only, all optional, checked at start. [`.env.example`](.en
 | `MANAGER_HOST_SAMPLE` | `30` | seconds between two readings of memory and processor; `0` or `off` stops them |
 | `MANAGER_CLAUDE_DIR`, `MANAGER_CODEX_DIR` | the tools' own log folders | where token usage is read |
 | `MANAGER_CLIENT_MAX_RUNNING` | `2` | sessions a client from outside may have running at once, its own and those started under them; `0`: no limit |
+| `MANAGER_SECRETS_COMMAND` | empty (no secrets) | an absolute path: the program that gives a session's secrets by name; see [Secrets](#secrets-given-to-a-session) |
 | `MANAGER_CLIENT_FULL` | `off` | `on` only on a machine made to be a sandbox: the owner may then give a client the cap `full` (no permission prompts); `off`: a client's cap stops at `auto` |
 | `MANAGER_CLIENT_GIT` | `off` | `on`: a client's sessions may `git push`, merge and rebase by default; `off`: not until the owner allows it for a session (`POST /sessions/<id>/permissions`) |
 | `MANAGER_MEMORY_URL` | empty (no memory) | the archivist's address (`http://host:port`); set, each Claude Code or Codex session gets an access of its own |
@@ -449,7 +483,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 205 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 215 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 

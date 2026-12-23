@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 008 · Secrets given to a session, by name · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 008 · 2026-12-23 · not accepted by the owner yet</p>
+<h1>Secrets given to a session, by name</h1>
+<p class="meta">manAIger 0.8.0: a session holds names; the values come from a provider the owner names, at each start,
+through a launcher and a single-use ticket; the engine keeps no vault and writes no value.</p>
+
+<h2>What started it</h2>
+<p>The owner, relayed by the hosted lab's session: in the desktop app secrets can be injected into sessions, assigned
+to them; and he does not like secrets in files in clear text. The lab's vault is its console's, sealed, open only
+while his password opened it.</p>
+
+<h2>The shape</h2>
+<ul>
+<li><strong>The provider is a command</strong> (<code>MANAGER_SECRETS_COMMAND</code>): the names on its standard
+input, the values or a sentence on its standard output. Chosen over a local address with a token file: the engine
+then holds no credential for the vault, and there is no more token in a file the sessions' user could read.</li>
+<li><strong>Asked at the start</strong>, before anything is made, so a closed vault refuses the start with its own
+sentence instead of making a session that lacks what it needs. The values wait in the engine's memory with a ticket,
+90 seconds at most.</li>
+<li><strong>The launcher</strong> trades the ticket on 127.0.0.1, sets the values, and becomes the program. Unlike the
+desktop app's, it does not start the program without them.</li>
+<li><strong>A client</strong> gets only names its profile holds, and only those its call asks for. An agent's child
+and a fork get none.</li>
+<li><strong>The journal</strong> says given, refused or expired, for which session and which names; never a value.</li>
+</ul>
+
+<h2>The run, against a stand-in vault</h2>
+<p><a href="../docs/run-loop-008.md">docs/run-loop-008.md</a>: the value made for the run reached the program, and was
+found in no file of the data folder, not in the engine's log, not in tmux's environment, on no command line; with the
+vault closed, a new start and a restart were refused with its sentence, and nothing changed.</p>
+
+<h2>A user apart from the sessions (the lab's question)</h2>
+<p>While the engine and its sessions are one user, whatever the engine can obtain, a session's script can too. The
+smallest change, as proposed:</p>
+<ul>
+<li><strong>Two users</strong>: the engine's, owning its private folder (its API token, the clients' tokens, the
+memory's owner token, the provider's access); the agents', running every session.</li>
+<li><strong>The tmux server runs as the agents' user</strong>: started once through one rule of the machine (a
+<code>sudo</code> rule for <code>tmux</code> only, or the start script), then <code>server-access -a</code> lets the
+engine's user give it commands directly (tmux 3.3 or later). Every pane, so every session, is then the agents' user.</li>
+<li><strong>Two folders</strong>: the private one (0700, the engine's user) and a shared one (a group both users are
+in) for what sessions read or write: their settings, MCP configurations, state written by the hook, their own memory
+token, their repository's key.</li>
+<li><strong>What it costs the engine</strong>: its tmux calls name the shared socket; its paths split in two; its
+reading of the tools' logs (usage) goes into the agents' home by group; worktrees and clones are made as the agents'
+user; it can no longer signal a session's process (it already stops them through tmux). A loop of medium size.</li>
+<li><strong>What the machine must have</strong>: the second user, the group, tmux 3.3 or later, and the rule that
+starts the server as the agents' user; the lab's image.</li>
+<li><strong>What it does not close</strong>: sessions still read one another's files, the keys of repositories they
+are given and their own secrets; a session's script could still see a launcher's ticket of another session. Passing
+the ticket on a pipe instead of the command line is the next step.</li>
+</ul>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th class="num">Tests</th><th>Result</th></tr>
+<tr><td><code>tests/python/test_secrets.py</code> (new)</td><td class="num">10</td><td>passed</td></tr>
+<tr><td>Full suite, without the panel's library (Python 3.12.3)</td><td class="num">215</td><td>all passed, 30 skipped</td></tr>
+<tr><td>Full suite, with it (Textual 8.2.8)</td><td class="num">215</td><td>1 failed (<code>test_tree</code>, a timing test, while the real run shared the machine; alone 3 of 3 passed), 7 skipped</td></tr>
+</table></div>
+
+<h2>What is left</h2>
+<ul>
+<li>The owner's acceptance of Loops 004 to 008, and this loop's proposals.</li>
+<li>The lab's provider: a small program that asks the console's vault, which answers only while it is open.</li>
+<li>The engine under a user apart; the ticket on a pipe; the memory without the owner token.</li>
+</ul>
+</main>
+</body>
+</html>
