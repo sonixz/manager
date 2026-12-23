@@ -11,8 +11,11 @@ import uuid
 import subprocess
 import shutil
 
+from .gh import GitHub
 from .mcp_clients import CAPS as CLIENT_CAPS, McpClients, _sha, mask, place_name
 from .memory import Memory, MemoryUnavailable
+from .provision import Provisioner
+from .repos import Repos
 from .store import Store
 from .tmux import CONF, PREFIX, Tmux
 from .tokens import SessionTokens
@@ -165,6 +168,9 @@ class Sessions:
         self.mcp_clients = McpClients(store.path, self.home)   # clients from outside (Loop 004)
         self._client_lock = threading.Lock()   # a client's limit is checked and its session made as one step
         self.memory: Memory | None = None   # Loop 005: the archivist, when the owner names one (set by __main__)
+        self.repos = Repos(store.path, self.home)   # Loop 006: connected repositories, one key each
+        self.github = GitHub()   # the owner's gh (MANAGER_GH, set by __main__)
+        self.provisioner = Provisioner(self)   # a client's new repository, in recorded steps
 
     # ---------------------------------------------------------------- launching
     def remote_name(self, rec: dict) -> str:
@@ -486,6 +492,8 @@ class Sessions:
                  "/" + os.path.join(os.path.abspath(self.home), "mcp-clients") + "/**",
                  # Loop 005: the sessions' own memory tokens (each one speaks in a session's name)
                  "/" + os.path.join(os.path.abspath(self.home), "memory") + "/**"]
+        if os.environ.get("GH_CONFIG_DIR"):   # Loop 006: where gh keeps its sign-in, when not ~/.config/gh
+            paths.append("/" + os.path.abspath(os.environ["GH_CONFIG_DIR"]).lstrip("/") + "/**")
         if self.memory:   # the archivist's owner token: with it an agent could make or revoke any access
             paths.append("/" + os.path.abspath(self.memory.token_file))
         out = [f"Read({p})" for p in paths] + [f"Edit({p})" for p in paths]
@@ -644,6 +652,15 @@ class Sessions:
                # Loop 002a: the PATH where the engine found the program (tmux.py also calls tmux with it: a pane
                # gets the PATH of the tmux client that made it)
                "PATH": session_path()}
+        rec = self.store.get(sid) or {}
+        rid = rec.get("repo_id") or ""
+        if rid:   # Loop 006: git in a connected repository's folder uses that repository's key, and no other
+            try:
+                r = self.repos.get(rid)
+                env.update(self.repos.env(rid))
+                env["MANAGER_REPO"] = r["name"]
+            except KeyError:   # disconnected since: no key
+                pass
         return env
 
     _branches: dict = {}
@@ -690,19 +707,39 @@ class Sessions:
     def create(self, name: str, tool: str, cwd: str, grp: str = "", width: int = 160, height: int = 48,
                worktree: bool = False, parent: str = "", brief: bool = False, remote: bool | None = None,
                level: str = "", model: str = "", role: str = "", access: str = "", extra_dirs: list | None = None,
-               os_sandbox: bool = False, first: str = "", client: str = "", memory: bool | None = None) -> dict:
+               os_sandbox: bool = False, first: str = "", client: str = "", memory: bool | None = None,
+               repo: str = "") -> dict:
         if tool not in TOOLS:
             raise ValueError(f"unknown tool: {tool}")
         need_program(tool)   # before any record or tmux session: nothing is left of a refused start
         if not NAME_OK.match(name or ""):
             raise ValueError("a name of 1 to 60 characters")
+        if repo:   # Loop 006: a session in a connected repository (its clone, or a folder inside it)
+            try:
+                r = self.repos.get(repo)
+            except KeyError:
+                raise ValueError(f"no such repository: {repo}") from None
+            if not r["cloned"]:
+                raise ValueError(f"{r['name']} is not cloned yet: the owner clones it (POST /repos/{r['id']}/clone)")
+            if (cwd or "~").strip() in ("", "~"):
+                cwd = r["local_path"]
         cwd = os.path.expanduser(host_path((cwd or "~").strip()))
         if not os.path.isdir(cwd):
             raise ValueError(f"no such folder: {cwd}")
+        if repo and self.repos.owner_of(cwd) != repo:
+            raise ValueError("this folder is not in that repository's clone")
         wt, base = ("", "")
         if worktree:
             wt, base = self._add_worktree(cwd, name)
             cwd = wt
+        repo_id = self.repos.owner_of(cwd)   # the key follows the folder: its clone, a subfolder or a worktree
+        cid = client or (self.client_of(parent) if parent else "")
+        if repo_id and cid:   # a client's session, or one under it: only a repository the owner ticked for that client
+            try:
+                if repo_id not in self.mcp_clients.get(cid)["repos"]:
+                    repo_id = ""
+            except KeyError:   # a client revoked since
+                repo_id = ""
         if parent and not self.store.get(parent):
             raise ValueError("unknown parent session")
         level = self.level_for(level, grp, parent)
@@ -711,7 +748,8 @@ class Sessions:
         if model and not re.match(r"^[A-Za-z0-9._\-\[\]]{1,60}$", model):
             raise ValueError("a model name of letters, digits, dots and dashes")
         from .review import head
-        rec = self.store.add(name.strip(), tool, cwd, grp, worktree=wt, base_repo=base, parent=parent, start_commit=head(cwd))
+        rec = self.store.add(name.strip(), tool, cwd, grp, worktree=wt, base_repo=base, parent=parent, start_commit=head(cwd),
+                             repo_id=repo_id)
         self.store.update(rec["id"], level=level, model=model, role=role, client=client, access=self.access_for(access or self._group_access(grp), parent),
                           extra_dirs=json.dumps(self._clean_dirs(extra_dirs or [])),
                           os_sandbox=int(self.os_sandbox_for(os_sandbox, parent)))
@@ -832,8 +870,15 @@ class Sessions:
                 "exit_status": exit_status,
                 "stopped": self._stopped_info(rec, state),
                 "memory": self.memory_of(rec),
+                "repo": self._repo_brief(rec.get("repo_id") or ""),
                 "tmux": self.tmux_name(rec["id"]), "attached": bool(t and t.attached),
                 "command": t.pane_command if t else ""}
+
+    def _repo_brief(self, rid: str) -> dict | None:
+        if not rid:
+            return None
+        r = self.repos.row(rid)   # no git command: describe() runs for every session at each refresh
+        return {"id": rid, "name": r["name"], "status": r["status"]} if r else {"id": rid, "name": "", "status": "disconnected"}
 
     def _screen(self, rec: dict) -> str:
         """The whole visible screen (no history): where Claude Code shows « esc to interrupt ». During list(), the
@@ -1004,7 +1049,8 @@ class Sessions:
     # Carried from agent-manager-gd's engine/sessions.py at a268bea (client_view, client_screen, client_text,
     # client_start, client_owns, client_reaches, stoppable_by, _stop_recorded, stop_by, _stopped_info, _clear_stop),
     # cut: no loans, no experts, no Second Brain, no repositories (« places » instead), no cloud machines.
-    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client", "parent", "stopped", "memory")
+    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client", "parent", "stopped", "memory",
+                    "repo")
 
     def known_secret_hashes(self) -> set:
         """SHA-256 of the secrets this engine knows: its own token, the sessions' tokens, the clients' tokens, the
@@ -1091,7 +1137,47 @@ class Sessions:
                 "profile": client["profile"], "places": sorted(self.client_places(client)),
                 "limits": {"running": int(self.client_max_running or 0), "running_now": len(self.client_running(client["id"])),
                            "children_under_one_session": MAX_RUNNING_CHILDREN, "depth": MAX_DEPTH},
-                "git": {"push_and_merge": bool(self.client_git)}}
+                "git": {"push_and_merge": bool(self.client_git)},
+                "repos": [r["name"] for r in self.client_repos(client)],
+                "provision": self.provisioner.capability(client)}
+
+    # ---------------------------------------------------------------- Loop 006: a client's repositories
+    def client_repos(self, client: dict) -> list[dict]:
+        """The connected repositories the owner ticked for this client (ids it does not know are ignored)."""
+        ticked = set(client.get("repos") or [])
+        return [r for r in self.repos.all() if r["id"] in ticked]
+
+    def client_repo(self, client: dict, what: str) -> dict:
+        r = next((x for x in self.client_repos(client) if what in (x["id"], x["name"])), None)
+        if not r:
+            raise PermissionError(f"« {what} » is not one of your repositories (list_repos)")
+        return self.repos.get(r["id"])
+
+    @staticmethod
+    def _repo_view(r: dict) -> dict:
+        """A repository as a client reads it: no path, no key; its public key's fingerprint only."""
+        out = {k: r.get(k) for k in ("id", "name", "url", "host_kind", "status", "message", "fingerprint", "cloned")}
+        f = r.get("folder") or {}
+        if f.get("git"):
+            out["folder"] = {k: f.get(k) for k in ("branch", "upstream", "ahead", "behind", "changed", "origin_state")}
+        return out
+
+    def client_list_repos(self, client: dict) -> dict:
+        return {"repos": [self._repo_view(r) for r in self.client_repos(client)],
+                "provision": self.provisioner.capability(client),
+                "provisions": self.provisioner.all(client)}
+
+    def client_repo_status(self, client: dict, what: str) -> dict:
+        """A provisioning of this client (its steps), or one of its repositories with its branches."""
+        try:
+            return {"provision": self.provisioner.find(client, what)}
+        except KeyError:
+            pass
+        r = self.client_repo(client, what)
+        br = self.repos.branches(r["id"])
+        for b in [br.get("base") or {}] + list(br.get("branches") or []):
+            b.pop("worktree", None)   # a folder path: not for a client
+        return {"repo": self._repo_view(r), "branches": br}
 
     def client_start(self, client: dict, a: dict) -> dict:
         """A session started by a drive client: Claude Code or Codex, in one of its places, at most its cap. Its profile
@@ -1105,13 +1191,23 @@ class Sessions:
         if any(k in a for k in ("cwd", "path", "folder")):
             raise PermissionError("no folder from a client: name one of your places (my_profile lists them)")
         places = self.client_places(client)
-        if not places:
-            raise PermissionError("the owner has named no place for this client yet: they add one to its card")
-        place = str(a.get("place") or "")
-        if not place and len(places) == 1:
-            place = next(iter(places))
-        if place not in places:
-            raise PermissionError(f"« {place} » is not one of your places: " + ", ".join(sorted(places)) + " (my_profile)")
+        repo_rec = None
+        if a.get("repo"):   # Loop 006: one of the repositories ticked for it, in its clone
+            if a.get("place"):
+                raise ValueError("a place or a repository, not both")
+            repo_rec = self.client_repo(client, str(a["repo"]))
+            if not repo_rec["cloned"]:
+                raise ValueError(f"{repo_rec['name']} is not cloned yet: the owner clones it")
+            place = "repo:" + repo_rec["name"]
+            places = {place: repo_rec["local_path"]}
+        else:
+            if not places:
+                raise PermissionError("the owner has named no place for this client yet: they add one to its card")
+            place = str(a.get("place") or "")
+            if not place and len(places) == 1:
+                place = next(iter(places))
+            if place not in places:
+                raise PermissionError(f"« {place} » is not one of your places: " + ", ".join(sorted(places)) + " (my_profile)")
         name = str(a.get("name") or "").strip()
         if not name:
             raise ValueError("a name for the session")
@@ -1131,7 +1227,8 @@ class Sessions:
             self.check_client_limit(client["id"])
             rec = self.create(name[:60], tool, places[place], grp=str(a.get("group") or client["name"])[:40],
                               worktree=bool(a.get("worktree", False)), remote=remote, level=level,
-                              model=str(a.get("model") or ""), first=first, client=client["id"])
+                              model=str(a.get("model") or ""), first=first, client=client["id"],
+                              repo=repo_rec["id"] if repo_rec else "")
         return {**self.client_view(self.get(rec["id"])), "profile": {"level": level, "remote": remote, "place": place},
                 "notes": notes}
 

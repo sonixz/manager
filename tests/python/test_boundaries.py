@@ -21,8 +21,6 @@ LEFT_OUT = {
     "windows_ports",
     "brain",
     "brain_call",
-    "repos",
-    "gh",
     "experts",
     "mcp_catalog",
     "keys",

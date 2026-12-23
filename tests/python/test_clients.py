@@ -162,11 +162,11 @@ class ClientsTest(unittest.TestCase):
     def test_the_command_lists_tools_by_level_and_none_once_revoked(self):
         c = self.make(level="read")
         tools, (listed,) = self.mcp(c, [("list_sessions", {})])
-        self.assertEqual(tools, ["list_sessions", "session_status", "read_screen"])
+        self.assertEqual(tools, ["list_sessions", "session_status", "read_screen", "list_repos", "repo_status"])
         self.assertEqual(listed["me"], c["id"])
         self.call("POST", f"/mcp-clients/{c['id']}/set", {"level": "drive"})
         tools, _ = self.mcp(c, [])
-        self.assertEqual(len(tools), 8)
+        self.assertEqual(len(tools), 12)
         self.assertEqual(
             set(tools),
             {
@@ -178,6 +178,10 @@ class ClientsTest(unittest.TestCase):
                 "send_to_session",
                 "wait_for_session",
                 "stop_session",
+                "list_repos",
+                "repo_status",
+                "plan_repo",
+                "create_repo",
             },
         )
         token = self.token(c)
@@ -257,7 +261,7 @@ class ClientsTest(unittest.TestCase):
 
     def test_the_owner_sets_places_profile_and_cap_checked(self):
         c = self.make(places=[self.place, self.other_place], profile={"remote": True})
-        self.assertEqual(c["profile"], {"level": "", "remote": True})
+        self.assertEqual(c["profile"], {"level": "", "remote": True, "provision": False})
         for body, words in (
             ({"places": ["relative/folder"]}, "absolute folder"),
             ({"places": [self.place, os.path.join(self.tmp, "shop")]}, "absolute folder"),
@@ -379,7 +383,8 @@ class ClientsTest(unittest.TestCase):
 @unittest.skipUnless(shutil.which("tmux"), "tmux is needed")
 class ClientStoreTest(unittest.TestCase):
     def test_a_source_database_with_its_clients_table_opens(self):
-        """A database where Agent Manager GD (a268bea) made a client: its repositories are ignored, no place."""
+        """A database where Agent Manager GD (a268bea) made a client: no place; a repository that is not an id of this
+        engine's shape is ignored (Loop 006: a client's repositories are ids of the engine's own)."""
         tmp = tempfile.mkdtemp(prefix="mgr-cst-", dir="/tmp")
         self.addCleanup(shutil.rmtree, tmp, True)
         path = os.path.join(tmp, "data", "sessions.sqlite3")
@@ -397,9 +402,10 @@ class ClientStoreTest(unittest.TestCase):
         s = Sessions(Store(path), Tmux("manager-cst", tmpdir=tmp), tmp)
         (c,) = s.mcp_clients.all()
         self.assertEqual(
-            (c["name"], c["level"], c["places"], c["profile"]), ("ChatGPT", "drive", [], {"level": "", "remote": True})
+            (c["name"], c["level"], c["places"], c["profile"]),
+            ("ChatGPT", "drive", [], {"level": "", "remote": True, "provision": False}),
         )
-        self.assertNotIn("repos", c)
+        self.assertEqual(c["repos"], [])
         cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(sessions)")}
         self.assertTrue({"client", "stopped_at", "stopped_by", "stopped_by_name", "stop_reason", "final_state"} <= cols)
 

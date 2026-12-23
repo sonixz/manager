@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Stand-in ssh-keygen: a key-shaped pair that is not a key, and a fingerprint. Never a real key."""
+import hashlib, os, secrets, sys
+
+a = sys.argv[1:]
+if "-lf" in a or ("-l" in a and "-f" in a):
+    path = a[a.index("-lf") + 1] if "-lf" in a else a[a.index("-f") + 1]
+    body = open(path).read().split()
+    fp = hashlib.sha256(body[1].encode()).hexdigest()[:43]
+    print(f"256 SHA256:{fp} {body[2] if len(body) > 2 else ''} (STANDIN)")
+    sys.exit(0)
+path = a[a.index("-f") + 1]
+kind = a[a.index("-t") + 1] if "-t" in a else "ed25519"
+comment = a[a.index("-C") + 1] if "-C" in a else ""
+secret = "STANDIN-PRIVATE-" + secrets.token_hex(24)
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w") as f:
+    f.write(f"-----BEGIN OPENSSH PRIVATE KEY-----\n{secret}\n-----END OPENSSH PRIVATE KEY-----\n")
+with open(path + ".pub", "w") as f:
+    f.write(f"ssh-{kind} STANDINPUB{secrets.token_hex(20)} {comment}\n")

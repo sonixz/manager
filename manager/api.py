@@ -9,9 +9,10 @@ import shlex
 import socket
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import __version__ as VERSION
+from .mcp_clients import mask
 from .sessions import AGENTS_MCP, Sessions, tools_status
 
 
@@ -31,6 +32,17 @@ def client_command(sessions: Sessions, cid: str) -> str:
     the process reads the client's token from <home>/mcp-clients/<id>.token."""
     return shlex.join([sys.executable or "python3", AGENTS_MCP, "--client", cid, "--home", os.path.abspath(sessions.home),
                        "--port", str(sessions.port)])
+
+
+def masked(x, known: set):
+    """Every string of an answer for a client, secrets masked (a gh message, a step's detail)."""
+    if isinstance(x, str):
+        return mask(x, known)
+    if isinstance(x, dict):
+        return {k: masked(v, known) for k, v in x.items()}
+    if isinstance(x, list):
+        return [masked(v, known) for v in x]
+    return x
 
 
 def make_handler(sessions: Sessions, token: str):
@@ -67,7 +79,8 @@ def make_handler(sessions: Sessions, token: str):
                                    str(b.get("level", "")), str(b.get("model", "")), "",
                                    str(b.get("access", "")), b.get("extra_dirs") or [],
                                    bool(b.get("os_sandbox", False)), str(b.get("first", "")),
-                                   memory=(bool(b["memory"]) if "memory" in b else None))
+                                   memory=(bool(b["memory"]) if "memory" in b else None),
+                                   repo=str(b.get("repo") or ""))
 
         def _as_session(self, method: str, parts: list, url, me: str) -> None:
             """What a session may do with its own token: look at every session, start sessions of its own (they become
@@ -121,6 +134,21 @@ def make_handler(sessions: Sessions, token: str):
             try:
                 if parts == ["whoami"] and method == "GET":
                     return self._reply(200, sessions.client_profile(client))
+                if parts[:1] == ["repos"]:   # Loop 006: its repositories, and new ones under the owner's policy
+                    known = sessions.known_secret_hashes()
+                    if parts == ["repos"] and method == "GET":
+                        return self._reply(200, masked(sessions.client_list_repos(client), known))
+                    if len(parts) == 2 and method == "GET":
+                        return self._reply(200, masked(sessions.client_repo_status(client, unquote(parts[1])), known))
+                    if parts in (["repos"], ["repos", "plan"]) and method == "POST":
+                        if not drive:
+                            return self._reply(403, {"error": "this client may only read (level read)"})
+                        b = self._body()
+                        if parts == ["repos", "plan"]:
+                            return self._reply(200, masked(sessions.provisioner.plan(client, b), known))
+                        out = sessions.provisioner.provision(client, b)
+                        code = 201 if out.get("state") == "done" else (409 if out.get("state") == "refused" else 200)
+                        return self._reply(code, masked(out, known))
                 if parts == ["sessions"] and method == "GET":
                     return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
                 if parts == ["sessions"] and method == "POST":
@@ -150,6 +178,65 @@ def make_handler(sessions: Sessions, token: str):
                 return self._reply(400, {"error": str(e)})
             except RuntimeError as e:
                 return self._reply(500, {"error": str(e)})
+
+        @staticmethod
+        def _repo_ids(ids) -> None:
+            """Repositories ticked for a client must be connected ones."""
+            if ids is None:
+                return
+            if not isinstance(ids, list):
+                raise ValueError("repos: a list of repository ids")
+            for rid in ids:
+                if not sessions.repos.row(str(rid)):
+                    raise ValueError(f"repos: no such repository {rid}")
+
+        def _owner_repos(self, method: str, parts: list, url) -> None:
+            """Loop 006, the owner's: connected repositories, the GitHub CLI, the provisioning policy."""
+            repos = sessions.repos
+            if parts == ["github"] and method == "GET":
+                fresh = parse_qs(url.query).get("fresh", [""])[0] in ("1", "true")
+                st = dict(sessions.github.status(fresh=fresh))
+                st["how"] = ("the owner types « login » in a terminal he sees (on the machine, as the engine's user); the "
+                             "engine never types it and never reads the token")
+                return self._reply(200, st)
+            if parts == ["provision", "policy"]:
+                if method == "GET":
+                    return self._reply(200, sessions.provisioner.policy())
+                if method == "POST":
+                    return self._reply(200, sessions.provisioner.set_policy(self._body()))
+            if parts == ["provisions"] and method == "GET":
+                return self._reply(200, {"provisions": sessions.provisioner.all()})
+            if parts == ["repos"] and method == "GET":
+                return self._reply(200, {"repos": repos.all()})
+            if parts == ["repos"] and method == "POST":
+                b = self._body()
+                return self._reply(201, repos.add(str(b.get("url", "")), str(b.get("path", "")), str(b.get("name", ""))))
+            if len(parts) in (2, 3) and parts[0] == "repos":
+                rid, act = parts[1], (parts[2] if len(parts) == 3 else "")
+                try:
+                    if method == "GET" and act == "":
+                        return self._reply(200, repos.get(rid))
+                    if method == "GET" and act == "branches":
+                        return self._reply(200, repos.branches(rid))
+                    if method == "DELETE" and act == "":
+                        return self._reply(200, repos.disconnect(rid))
+                    if method == "POST" and act == "check":
+                        return self._reply(200, repos.check(rid))
+                    if method == "POST" and act == "rotate":
+                        return self._reply(200, repos.rotate(rid))
+                    if method == "POST" and act == "clone":
+                        return self._reply(200, repos.clone(rid, str(self._body().get("path", ""))))
+                    if method == "POST" and act == "deploy-key":   # its public key on GitHub, with the owner's gh
+                        r = repos.get(rid)
+                        if r["host_kind"] != "github":
+                            raise ValueError("a deploy key is GitHub's: add this key on the host yourself")
+                        b = self._body()
+                        got = sessions.github.add_deploy_key(r["owner_repo"], repos.key_path(rid) + ".pub",
+                                                             f"manager · {r['name']}", bool(b.get("write", False)))
+                        return self._reply(200, {**got, "repo": repos.get(rid)})
+                except KeyError:
+                    return self._reply(404, {"error": "no such repository"})
+            return self._reply(404, {"error": "not found"})
 
         def _client_out(self, c: dict) -> dict:
             return {**c, "command": client_command(sessions, c["id"])}
@@ -231,7 +318,6 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, sessions.tree())
                 if len(parts) == 3 and parts[0] == "groups" and method == "POST":
                     g, act, b = parts[1], parts[2], self._body()
-                    from urllib.parse import unquote
                     g = unquote(g)
                     if act == "rename":
                         new = str(b.get("name", "")).strip()
@@ -258,18 +344,30 @@ def make_handler(sessions: Sessions, token: str):
                 if parts == ["sessions"] and method == "POST":
                     return self._reply(201, self._create(self._body()))
                 if parts == ["mcp-clients"] and method == "GET":   # Loop 004: clients from outside, the owner's
+                    if parse_qs(url.query).get("revoked", [""])[0] in ("1", "true", "yes"):   # Loop 006 (M12)
+                        return self._reply(200, {"revoked": sessions.mcp_clients.all(revoked=True)})
                     return self._reply(200, {"clients": [self._client_out(c) for c in sessions.mcp_clients.all()]})
                 if parts == ["mcp-clients"] and method == "POST":
                     b = self._body()
+                    self._repo_ids(b.get("repos"))
                     c = sessions.mcp_clients.add(str(b.get("name", "")), str(b.get("level", "read")), str(b.get("cap", "edits")),
-                                                 b.get("places") or [], b.get("profile") or {})
+                                                 b.get("places") or [], b.get("profile") or {}, b.get("repos") or [])
                     return self._reply(201, self._client_out(c))
+                if len(parts) == 2 and parts[0] == "mcp-clients" and method == "DELETE":   # Loop 006: finding M12
+                    try:
+                        return self._reply(200, sessions.mcp_clients.remove(parts[1]))
+                    except KeyError:
+                        return self._reply(404, {"error": "no such client"})
+                if parts[:1] in (["repos"], ["github"], ["provision"], ["provisions"]):   # Loop 006
+                    return self._owner_repos(method, parts, url)
                 if len(parts) == 3 and parts[0] == "mcp-clients" and method == "POST":
                     cid, act, b = parts[1], parts[2], self._body()
                     try:
                         if act == "set":
+                            self._repo_ids(b.get("repos"))
                             return self._reply(200, self._client_out(sessions.mcp_clients.set(
-                                cid, b.get("level"), b.get("cap"), b.get("places"), b.get("profile"), b.get("name"))))
+                                cid, b.get("level"), b.get("cap"), b.get("places"), b.get("profile"), b.get("name"),
+                                b.get("repos"))))
                         if act == "revoke":
                             return self._reply(200, sessions.mcp_clients.revoke(cid))
                     except KeyError:

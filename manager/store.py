@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS review_comments (
     created REAL NOT NULL,
     sent_at REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated REAL NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS groups (
     name TEXT PRIMARY KEY,
     position INTEGER NOT NULL DEFAULT 0,
@@ -150,6 +155,18 @@ class Store:
         sets = ", ".join(f"{k} = :{k}" for k in allowed)
         with closing(self._db()) as db, db:
             db.execute(f"UPDATE sessions SET {sets} WHERE id = :id", {**allowed, "id": sid})
+
+    # ---------------------------------------------------------------- settings the owner sets at run time (Loop 006)
+    def setting(self, key: str, default: str = "") -> str:
+        with closing(self._db()) as db:
+            r = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return r["value"] if r else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with closing(self._db()) as db, db:
+            db.execute("INSERT INTO settings (key, value, updated) VALUES (?, ?, ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated = excluded.updated",
+                       (key, value, time.time()))
 
     # ---------------------------------------------------------------- conversations (never lose one)
     def touch_conversation(self, sid: str, tool: str, conversation: str) -> bool:

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Stand-in ssh, the host: serves a bare repository of STANDIN_GIT_ROOT to a key that is one of its deploy keys in the
+stand-in gh's state (a read-only key cannot push). Logs each call in STANDIN_SSH_LOG."""
+import json, os, shlex, sys
+
+a = sys.argv[1:]
+if "-G" in a:   # git asks which ssh this is: answer like OpenSSH
+    sys.exit(0)
+key, i, rest = "", 0, []
+while i < len(a):
+    if a[i] in ("-i", "-o", "-p", "-F", "-l", "-E"):
+        if a[i] == "-i":
+            key = a[i + 1]
+        i += 2
+    elif a[i].startswith("-"):
+        i += 1
+    else:
+        rest = a[i:]
+        break
+host, command = rest[0], " ".join(rest[1:])
+words = shlex.split(command)
+verb, path = words[0], words[1].lstrip("/")
+full = path.removesuffix(".git")
+with open(os.environ["STANDIN_SSH_LOG"], "a") as f:
+    f.write(json.dumps({"key": key, "host": host, "verb": verb, "repo": full}) + "\n")
+with open(os.environ["STANDIN_GH_STATE"]) as f:
+    state = json.load(f)
+pub = " ".join(open(key + ".pub").read().split()[:2]) if key and os.path.exists(key + ".pub") else ""
+keys = state.get("repos", {}).get(full, {}).get("keys", [])
+mine = next((k for k in keys if k["key"] == pub), None)
+if not mine:
+    print("git@github.com: Permission denied (publickey).", file=sys.stderr)
+    sys.exit(255)
+if verb == "git-receive-pack" and mine["read_only"]:
+    print("ERROR: The key you are authenticating with has been marked as read only.", file=sys.stderr)
+    sys.exit(1)
+os.execvp(verb, [verb, os.path.join(os.environ["STANDIN_GIT_ROOT"], full + ".git")])

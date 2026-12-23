@@ -1,0 +1,485 @@
+"""Loop 006: repositories and GitHub. A repository connected with a key of its own, checked, cloned, its branches; a
+session in its folder uses that key and no other; a client creates a repository in recorded steps that are taken up
+again, under the owner's policy; a revoked client is removed (M12).
+
+Never a real key, never the real GitHub tool: stand-ins (tests/python/standins) for ssh-keygen, gh and ssh (the host,
+serving local bare repositories to deploy keys only). The test's own tmux socket, port and data folder."""
+
+import json
+import os
+import shlex
+import shutil
+import sqlite3
+import stat
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from urllib.error import HTTPError
+
+from manager import config
+from manager.api import load_token, serve
+from manager.gh import GitHub, parse_status
+from manager.sessions import Sessions
+from manager.store import Store
+from manager.tmux import Tmux
+
+STANDINS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "standins")
+STAND_IN_AGENT = '#!/bin/sh\necho "stand-in $(basename $0)"\nexec sleep 600\n'
+GH_TOKEN_SHOWN = "gho_StandInTokenNeverKept0123456789abcdef"[:40]
+
+
+def wait_until(pred, timeout=10.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if pred():
+            return True
+        time.sleep(0.1)
+    return pred()
+
+
+@unittest.skipUnless(shutil.which("tmux") and shutil.which("git"), "tmux and git are needed")
+class ReposTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="mgr-rep-", dir="/tmp")  # short: tmux's socket path has a limit
+        self.bin = os.path.join(self.tmp, "bin")
+        self.git_root = os.path.join(self.tmp, "github")
+        self.root = os.path.join(self.tmp, "projects")
+        self.elsewhere = os.path.join(self.tmp, "elsewhere")
+        for d in (self.bin, self.git_root, self.root, self.elsewhere):
+            os.makedirs(d)
+        for tool in ("claude", "codex"):
+            with open(os.path.join(self.bin, tool), "w") as f:
+                f.write(STAND_IN_AGENT)
+            os.chmod(os.path.join(self.bin, tool), 0o755)
+        self.state = os.path.join(self.tmp, "gh-state.json")
+        self.ssh_log = os.path.join(self.tmp, "ssh.log")
+        self.write_state({"account": "owner1", "logged_in": True, "storage": "file", "repos": {}, "fail": {}})
+        self.old_env = {
+            k: os.environ.get(k)
+            for k in (
+                "PATH",
+                "STANDIN_GH_STATE",
+                "STANDIN_GIT_ROOT",
+                "STANDIN_SSH_LOG",
+                "GIT_CONFIG_GLOBAL",
+                "GIT_CONFIG_NOSYSTEM",
+            )
+        }
+        gitconfig = os.path.join(self.tmp, "gitconfig")
+        with open(gitconfig, "w") as f:
+            f.write("[user]\n\tname = Test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n")
+        os.environ.update(
+            PATH=STANDINS + os.pathsep + self.bin + os.pathsep + os.environ["PATH"],
+            STANDIN_GH_STATE=self.state,
+            STANDIN_GIT_ROOT=self.git_root,
+            STANDIN_SSH_LOG=self.ssh_log,
+            GIT_CONFIG_GLOBAL=gitconfig,
+            GIT_CONFIG_NOSYSTEM="1",
+        )
+        self.home = os.path.join(self.tmp, "home")
+        self.tmux = Tmux("manager-rep-test", tmpdir=self.tmp)
+        self.s = Sessions(Store(os.path.join(self.home, "data", "sessions.sqlite3")), self.tmux, self.home)
+        self.s.github = GitHub(os.path.join(STANDINS, "gh"))
+        self.full = load_token(self.home)
+        self.srv = serve(self.s, self.full, 0)
+        self.s.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.answers = []
+
+    def tearDown(self):
+        for k, v in self.old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.tmux.kill_server()  # this test's own socket
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    # ------------------------------------------------------------------ helpers
+    def write_state(self, s):
+        with open(self.state, "w") as f:
+            json.dump(s, f)
+
+    def read_state(self):
+        with open(self.state) as f:
+            return json.load(f)
+
+    def call(self, method, path, body=None, token=None):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.s.port}{path}", method=method, data=json.dumps(body).encode() if body is not None else None
+        )
+        req.add_header("Authorization", "Bearer " + (self.full if token is None else token))
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                code, out = r.status, json.loads(r.read())
+        except HTTPError as e:
+            code, out = e.code, json.loads(e.read() or b"{}")
+        self.answers.append(json.dumps(out))
+        return code, out
+
+    def github_repo(self, full, visibility="private", commits=True, branch=None):
+        """A repository « on GitHub »: a bare one, with a commit on main (and a branch) when asked."""
+        bare = os.path.join(self.git_root, full + ".git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", bare], check=True)
+        st = self.read_state()
+        st["repos"][full] = {"visibility": visibility, "keys": []}
+        self.write_state(st)
+        if commits:
+            work = os.path.join(self.tmp, "seed-" + full.replace("/", "-"))
+            subprocess.run(["git", "init", "-q", "-b", "main", work], check=True)
+            with open(os.path.join(work, "README.md"), "w") as f:
+                f.write("seed\n")
+            subprocess.run(["git", "-C", work, "add", "."], check=True)
+            subprocess.run(["git", "-C", work, "commit", "-q", "-m", "first"], check=True)
+            if branch:
+                subprocess.run(["git", "-C", work, "branch", branch], check=True)
+            subprocess.run(["git", "-C", work, "push", "-q", bare, "--all"], check=True)
+        return bare
+
+    def connect(self, full="owner1/shop"):
+        code, r = self.call("POST", "/repos", {"url": f"git@github.com:{full}.git"})
+        self.assertEqual(code, 201, r)
+        return r
+
+    def client(self, name="ChatGPT", provision=False, repos=None, places=None):
+        code, c = self.call(
+            "POST",
+            "/mcp-clients",
+            {
+                "name": name,
+                "level": "drive",
+                "cap": "edits",
+                "places": places or [],
+                "profile": {"provision": provision},
+                "repos": repos or [],
+            },
+        )
+        self.assertEqual(code, 201, c)
+        with open(os.path.join(self.home, "mcp-clients", c["id"] + ".token")) as f:
+            c["token"] = f.read().strip()
+        return c
+
+    def private_keys(self):
+        out = []
+        for d, _, files in os.walk(os.path.join(self.home, "keys")):
+            for f in files:
+                if f.startswith("id_") and not f.endswith(".pub"):
+                    with open(os.path.join(d, f)) as fh:
+                        out.append(fh.read().splitlines()[1])  # the secret line between the markers
+        return out
+
+    def screen_has(self, sid, text, timeout=20):
+        return wait_until(lambda: text in self.s.preview(sid, 40), timeout)
+
+    def assert_no_secret_anywhere(self):
+        secrets_ = self.private_keys() + [GH_TOKEN_SHOWN]
+        with sqlite3.connect(self.s.store.path) as db:
+            dump = "\n".join(db.iterdump())
+        blob = "\n".join(self.answers) + dump
+        for x in secrets_:
+            self.assertNotIn(x, blob)
+        self.assertNotIn("PRIVATE KEY", blob)
+
+    # ------------------------------------------------------------------ connect, check, clone, branches
+    def test_a_connected_repository_has_its_own_key_and_is_checked_with_it_only(self):
+        self.github_repo("owner1/shop")
+        r = self.connect()
+        folder = os.path.join(self.home, "keys", r["id"])
+        self.assertEqual(stat.S_IMODE(os.stat(folder).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(folder, "id_ed25519")).st_mode), 0o600)
+        self.assertTrue(r["public_key"].startswith("ssh-ed25519 STANDINPUB"))
+        self.assertEqual((r["status"], r["key_scope"], r["owner_repo"]), ("waiting", "repository", "owner1/shop"))
+        # not a deploy key yet: the check says what to do
+        code, r2 = self.call("POST", f"/repos/{r['id']}/check")
+        self.assertEqual((code, r2["status"]), (200, "failed"))
+        self.assertIn("add it as a deploy key", r2["message"])
+        # the owner's gh adds it (read only), GitHub lists it, the check passes with that key only
+        code, got = self.call("POST", f"/repos/{r['id']}/deploy-key", {"write": False})
+        self.assertEqual((code, got["found"], got["write"]), (200, True, False), got)
+        code, r3 = self.call("POST", f"/repos/{r['id']}/check")
+        self.assertEqual(r3["status"], "connected", r3)
+        with open(self.ssh_log) as f:
+            used = {json.loads(line)["key"] for line in f}
+        self.assertEqual(used, {os.path.join(folder, "id_ed25519")})
+        # the same address again is refused; an https address says the SSH one
+        self.assertEqual(self.call("POST", "/repos", {"url": "git@github.com:owner1/shop.git"})[0], 400)
+        code, e = self.call("POST", "/repos", {"url": "https://github.com/owner1/other"})
+        self.assertIn("git@github.com:owner1/other.git", e["error"])
+        # Azure DevOps gets an RSA key, and its key opens the account
+        code, az = self.call("POST", "/repos", {"url": "git@ssh.dev.azure.com:v3/org/proj/app"})
+        self.assertEqual((code, az["key_type"], az["key_scope"]), (201, "rsa", "account"))
+        self.assert_no_secret_anywhere()
+
+    def test_clone_and_branches_and_disconnect(self):
+        self.github_repo("owner1/shop", branch="feature-x")
+        r = self.connect()
+        self.call("POST", f"/repos/{r['id']}/deploy-key", {})
+        code, c = self.call("POST", f"/repos/{r['id']}/clone", {"path": os.path.join(self.root, "shop")})
+        self.assertEqual(code, 200, c)
+        self.assertTrue(c["cloned"])
+        self.assertEqual((c["folder"]["branch"], c["folder"]["origin_state"]), ("main", "same"))
+        subprocess.run(
+            ["git", "-C", os.path.join(self.root, "shop"), "branch", "feature-x", "origin/feature-x"],
+            check=True,
+            capture_output=True,
+        )
+        code, br = self.call("GET", f"/repos/{r['id']}/branches")
+        self.assertEqual(br["base"]["name"], "main")
+        self.assertEqual([b["name"] for b in br["branches"]], ["feature-x"])
+        # a folder that is not empty is never written over
+        busy = os.path.join(self.root, "busy")
+        os.makedirs(busy)
+        open(os.path.join(busy, "x"), "w").close()
+        code, r2 = self.call("POST", "/repos", {"url": "git@github.com:owner1/other.git"})
+        self.assertEqual(self.call("POST", f"/repos/{r2['id']}/clone", {"path": busy})[0], 400)
+        # disconnecting removes the key, keeps the folder, and reminds the owner of the deploy key
+        code, d = self.call("DELETE", f"/repos/{r['id']}")
+        self.assertIn("delete the key", d["reminder"])
+        self.assertFalse(os.path.exists(os.path.join(self.home, "keys", r["id"])))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "shop", ".git")))
+
+    # ------------------------------------------------------------------ a session in a repository
+    def test_a_session_in_the_clone_uses_that_key_and_no_other(self):
+        self.github_repo("owner1/shop")
+        r = self.connect()
+        self.call("POST", f"/repos/{r['id']}/deploy-key", {})
+        self.call("POST", f"/repos/{r['id']}/clone", {"path": os.path.join(self.root, "shop")})
+        code, inside = self.call("POST", "/sessions", {"name": "in shop", "tool": "shell", "repo": r["id"]})
+        self.assertEqual(code, 201, inside)
+        self.assertEqual(inside["cwd"], os.path.join(self.root, "shop"))
+        self.assertEqual(inside["repo"]["name"], "shop")
+        env = self.s.session_env(inside["id"])
+        self.assertIn(shlex.quote(os.path.join(self.home, "keys", r["id"], "id_ed25519")), env["GIT_SSH_COMMAND"])
+        self.assertIn("IdentitiesOnly=yes", env["GIT_SSH_COMMAND"])
+        # git in that session reaches the repository through the host with that key
+        self.s.send(inside["id"], "git fetch origin && echo FETCH-$((40+2))")
+        self.assertTrue(self.screen_has(inside["id"], "FETCH-42"), self.s.preview(inside["id"], 30))
+        # a worktree of the clone gets the same key; a folder elsewhere gets none
+        code, wt = self.call("POST", "/sessions", {"name": "wt", "tool": "shell", "repo": r["id"], "worktree": True})
+        self.assertEqual(code, 201, wt)
+        self.assertEqual(wt["repo"]["id"], r["id"])
+        code, out = self.call("POST", "/sessions", {"name": "out", "tool": "shell", "cwd": self.elsewhere})
+        self.assertIsNone(out["repo"])
+        self.assertNotIn("GIT_SSH_COMMAND", self.s.session_env(out["id"]))
+        # a folder that is not the repository's, with the repository named, is refused
+        self.assertEqual(
+            self.call("POST", "/sessions", {"name": "x", "tool": "shell", "repo": r["id"], "cwd": self.elsewhere})[0], 400
+        )
+        self.assert_no_secret_anywhere()
+
+    def test_a_clients_session_gets_only_a_key_ticked_for_it(self):
+        self.github_repo("owner1/shop")
+        self.github_repo("owner1/secret")
+        shop, secret = self.connect("owner1/shop"), self.connect("owner1/secret")
+        for r, name in ((shop, "shop"), (secret, "secret")):
+            self.call("POST", f"/repos/{r['id']}/deploy-key", {})
+            self.call("POST", f"/repos/{r['id']}/clone", {"path": os.path.join(self.root, name)})
+        c = self.client(repos=[shop["id"]], places=[os.path.join(self.root, "secret")])
+        code, s1 = self.call("POST", "/client/sessions", {"name": "work", "repo": "shop"}, token=c["token"])
+        self.assertEqual(code, 201, s1)
+        self.assertEqual(s1["repo"]["name"], "shop")
+        self.assertIn("GIT_SSH_COMMAND", self.s.session_env(s1["id"]))
+        # a repository not ticked for it is refused by name
+        self.assertEqual(self.call("POST", "/client/sessions", {"name": "w2", "repo": "secret"}, token=c["token"])[0], 403)
+        # a place that happens to be another repository's clone: the session starts, without that key
+        code, s2 = self.call("POST", "/client/sessions", {"name": "w3", "place": "secret"}, token=c["token"])
+        self.assertEqual(code, 201, s2)
+        self.assertNotIn("GIT_SSH_COMMAND", self.s.session_env(s2["id"]))
+        # its list: no path, no key
+        code, lst = self.call("GET", "/client/repos", token=c["token"])
+        self.assertEqual([x["name"] for x in lst["repos"]], ["shop"])
+        self.assertNotIn(self.root, json.dumps(lst))
+        self.assertNotIn("public_key", json.dumps(lst))
+
+    # ------------------------------------------------------------------ a client creates a repository
+    def test_provisioning_is_off_until_the_owner_allows_it(self):
+        c = self.client(provision=False)
+        code, pl = self.call("POST", "/client/repos/plan", {"name": "newapp"}, token=c["token"])
+        failed = {x["check"]: x for x in pl["checks"] if not x["ok"]}
+        self.assertFalse(pl["ready"])
+        self.assertIn("provision: true", failed["permission"]["action"])
+        self.assertIn("root", failed)
+        code, out = self.call("POST", "/client/repos", {"name": "newapp"}, token=c["token"])
+        self.assertEqual(code, 409, out)
+        self.assertEqual(self.read_state()["repos"], {})
+        # a read client may not plan at all
+        code, rc = self.call("POST", "/mcp-clients", {"name": "Reader", "level": "read"})
+        with open(os.path.join(self.home, "mcp-clients", rc["id"] + ".token")) as f:
+            self.assertEqual(self.call("POST", "/client/repos/plan", {"name": "x"}, token=f.read().strip())[0], 403)
+
+    def test_a_client_creates_a_repository_in_recorded_steps(self):
+        code, pol = self.call("POST", "/provision/policy", {"roots": [self.root]})
+        self.assertEqual((pol["public"], pol["write"]), (False, False))
+        c = self.client(provision=True)
+        code, pl = self.call("POST", "/client/repos/plan", {"name": "newapp"}, token=c["token"])
+        self.assertTrue(pl["ready"], pl)
+        self.assertEqual(self.read_state()["repos"], {})  # the plan made nothing
+        code, out = self.call("POST", "/client/repos", {"name": "newapp", "description": "a test"}, token=c["token"])
+        self.assertEqual((code, out["state"]), (201, "done"), out)
+        self.assertEqual(
+            [k for k, v in out["steps"].items() if v["state"] == "done"],
+            ["create", "folder", "connect", "host_key", "deploy_key", "clone", "check", "give"],
+        )
+        self.assertIn("empty", out["steps"]["clone"]["detail"])
+        st = self.read_state()
+        self.assertEqual(st["repos"]["owner1/newapp"]["visibility"], "private")
+        self.assertEqual([k["read_only"] for k in st["repos"]["owner1/newapp"]["keys"]], [True])
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "newapp", ".git")))
+        with open(os.path.join(self.home, "keys", "known_hosts")) as f:
+            self.assertIn("github.com ssh-ed25519 STANDINHOSTKEY0001", f.read())
+        self.assertEqual(out["folder"], "projects/newapp")
+        self.assertNotIn(self.tmp, json.dumps(out))
+        # it is ticked for the client, which may start a session there
+        code, lst = self.call("GET", "/client/repos", token=c["token"])
+        self.assertEqual([x["name"] for x in lst["repos"]], ["newapp"])
+        code, sess = self.call("POST", "/client/sessions", {"name": "build it", "repo": "newapp"}, token=c["token"])
+        self.assertEqual(code, 201, sess)
+        code, status = self.call("GET", "/client/repos/newapp", token=c["token"])
+        self.assertEqual(status["provision"]["state"], "done")
+        # the same call again makes nothing more: every step is done
+        code, again = self.call("POST", "/client/repos", {"name": "newapp"}, token=c["token"])
+        self.assertEqual(again["state"], "done", again)
+        self.assertEqual(len([x for x in self.read_state()["calls"] if x == ["repo", "create"]]), 1)
+        self.assert_no_secret_anywhere()
+
+    def test_a_provisioning_stopped_at_a_step_is_taken_up_again(self):
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        st = self.read_state()
+        st["fail"] = {"deploy_key": 1}
+        self.write_state(st)
+        code, out = self.call("POST", "/client/repos", {"name": "resumed"}, token=c["token"])
+        self.assertEqual((code, out["state"]), (200, "partial"), out)
+        self.assertEqual(out["steps"]["deploy_key"]["state"], "failed")
+        self.assertIn("call create_repo again", out["steps"]["deploy_key"]["action"])
+        self.assertEqual(out["steps"]["clone"]["state"], "to do")
+        code, status = self.call("GET", "/client/repos/resumed", token=c["token"])
+        self.assertEqual(status["provision"]["state"], "partial")
+        code, out2 = self.call("POST", "/client/repos", {"name": "resumed"}, token=c["token"])
+        self.assertEqual((code, out2["state"]), (201, "done"), out2)
+        creates = [x for x in self.read_state()["calls"] if x == ["repo", "create"]]
+        self.assertEqual(len(creates), 1)  # the repository was made once
+        self.assertEqual(len(self.read_state()["repos"]["owner1/resumed"]["keys"]), 1)
+
+    def test_what_exists_and_what_the_policy_refuses_are_refused_before_anything_is_made(self):
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        self.github_repo("owner1/taken")
+        os.makedirs(os.path.join(self.root, "busy"))
+        open(os.path.join(self.root, "busy", "notes.txt"), "w").close()
+        cases = {
+            "taken": ("github", {}),
+            "busy": ("folder", {}),
+            "open": ("visibility", {"visibility": "public"}),
+            "pushy": ("write", {"write": True}),
+        }
+        for name, (check, extra) in cases.items():
+            code, out = self.call("POST", "/client/repos", {"name": name, **extra}, token=c["token"])
+            self.assertEqual(code, 409, out)
+            self.assertIn(check, {x["check"] for x in out["checks"] if not x["ok"]}, (name, out))
+        self.assertEqual(sorted(self.read_state()["repos"]), ["owner1/taken"])
+        self.assertEqual(self.s.repos.all(), [])
+        self.assertEqual(self.s.provisioner.all(), [])
+        # the owner allows public and writing: then they pass the plan
+        self.call("POST", "/provision/policy", {"public": True, "write": True})
+        code, pl = self.call(
+            "POST", "/client/repos/plan", {"name": "open", "visibility": "public", "write": True}, token=c["token"]
+        )
+        self.assertTrue(pl["ready"], pl)
+        # a root that is the engine's own folder, or a link, is refused
+        self.assertEqual(self.call("POST", "/provision/policy", {"roots": [self.home]})[0], 400)
+        os.symlink(self.root, os.path.join(self.tmp, "link"))
+        self.assertEqual(self.call("POST", "/provision/policy", {"roots": [os.path.join(self.tmp, "link")]})[0], 400)
+
+    # ------------------------------------------------------------------ gh, never its token
+    def test_gh_state_says_where_the_token_is_and_never_keeps_it(self):
+        code, st = self.call("GET", "/github?fresh=1")
+        self.assertEqual((st["logged_in"], st["account"], st["storage"]), (True, "owner1", "file"))
+        self.assertIn("plain file", st["note"])
+        self.assertTrue(st["login"].endswith("auth login --hostname github.com --web --git-protocol ssh"))
+        self.assertNotIn(GH_TOKEN_SHOWN, json.dumps(st))
+        parsed = parse_status("✓ Logged in to github.com account a (keyring)\n  - Token: gho_x\n")
+        self.assertEqual(parsed["storage"], "keyring")
+        self.assertNotIn("gho_x", json.dumps(parsed))
+        # signed out: the plan says the owner signs in, in a terminal he sees
+        self.write_state({**self.read_state(), "logged_in": False})
+        self.s.github.forget()
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        code, pl = self.call("POST", "/client/repos/plan", {"name": "x"}, token=c["token"])
+        gh = next(x for x in pl["checks"] if x["check"] == "gh")
+        self.assertFalse(gh["ok"])
+        self.assertIn("terminal he sees", gh["action"])
+
+    def test_the_gh_setting(self):
+        self.assertEqual(config.load({"HOME": self.tmp}).gh, "gh")
+        self.assertEqual(config.load({"HOME": self.tmp, "MANAGER_GH": "/opt/gh/bin/gh"}).gh, "/opt/gh/bin/gh")
+        with self.assertRaises(config.ConfigError):
+            config.load({"HOME": self.tmp, "MANAGER_GH": "bin/gh"})
+        with self.assertRaises(config.ConfigError):
+            config.load({"HOME": self.tmp, "MANAGER_GH": "gh; rm"})
+
+    # ------------------------------------------------------------------ M12, and the client's MCP
+    def test_a_revoked_client_is_removed_with_its_token_file(self):
+        c = self.client()
+        path = os.path.join(self.home, "mcp-clients", c["id"] + ".token")
+        self.assertEqual(self.call("DELETE", f"/mcp-clients/{c['id']}")[0], 403)
+        self.assertTrue(os.path.exists(path))
+        self.call("POST", f"/mcp-clients/{c['id']}/revoke", {})
+        code, rv = self.call("GET", "/mcp-clients?revoked=1")
+        self.assertEqual([x["id"] for x in rv["revoked"]], [c["id"]])
+        code, out = self.call("DELETE", f"/mcp-clients/{c['id']}")
+        self.assertEqual((code, out["removed"], out["revoked"]), (200, c["id"], []))
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(self.call("DELETE", f"/mcp-clients/{c['id']}")[0], 404)
+
+    def test_the_clients_mcp_process_lists_plans_and_creates(self):
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        code, listed = self.call("GET", "/mcp-clients")
+        command = next(x for x in listed["clients"] if x["id"] == c["id"])["command"]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("MANAGER_", "AGMGD_"))}
+        calls = [
+            ("list_repos", {}),
+            ("plan_repo", {"name": "viamcp"}),
+            ("create_repo", {"name": "viamcp"}),
+            ("repo_status", {"name": "viamcp"}),
+            ("start_session", {"name": "go", "repo": "viamcp"}),
+        ]
+        msgs = [
+            {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        ]
+        msgs += [
+            {"jsonrpc": "2.0", "id": i + 2, "method": "tools/call", "params": {"name": n, "arguments": a}}
+            for i, (n, a) in enumerate(calls)
+        ]
+        out = subprocess.run(
+            shlex.split(command),
+            input="\n".join(json.dumps(m) for m in msgs) + "\n",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=180,
+        )
+        replies = {r["id"]: r for r in map(json.loads, out.stdout.splitlines())}
+        tools = {t["name"] for t in replies[1]["result"]["tools"]}
+        self.assertLessEqual({"list_repos", "repo_status", "plan_repo", "create_repo"}, tools)
+        res = [json.loads(replies[i + 2]["result"]["content"][0]["text"]) for i in range(len(calls))]
+        self.assertTrue(res[0]["provision"]["allowed"])
+        self.assertTrue(res[1]["ready"], res[1])
+        self.assertEqual(res[2]["state"], "done", res[2])
+        self.assertEqual(res[3]["provision"]["state"], "done")
+        self.assertEqual(res[4]["repo"]["name"], "viamcp", res[4])
+        self.answers += [json.dumps(x) for x in res]
+        self.assert_no_secret_anywhere()
+
+
+if __name__ == "__main__":
+    unittest.main()

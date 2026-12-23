@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Stand-in gh: « GitHub » is a JSON file (STANDIN_GH_STATE); repositories are bare ones under STANDIN_GIT_ROOT."""
+import json, os, subprocess, sys
+
+STATE = os.environ["STANDIN_GH_STATE"]
+ROOT = os.environ["STANDIN_GIT_ROOT"]
+TOKEN = "gho_" + "StandInTokenNeverKept0123456789abcdef"[:36]
+
+
+def load():
+    with open(STATE) as f:
+        return json.load(f)
+
+
+def save(s):
+    with open(STATE, "w") as f:
+        json.dump(s, f)
+
+
+def fail_once(s, what):
+    if s.get("fail", {}).get(what, 0) > 0:
+        s["fail"][what] -= 1
+        save(s)
+        print(f"HTTP 502: stand-in GitHub refused {what} this time", file=sys.stderr)
+        sys.exit(1)
+
+
+s = load()
+s.setdefault("calls", []).append(sys.argv[1:3])
+save(s)
+a = sys.argv[1:]
+if a[:1] == ["--version"]:
+    print("gh version 2.99.0-standin (2026-12-01)")
+elif a[:2] == ["auth", "status"]:
+    if not s.get("logged_in"):
+        print("You are not logged into any GitHub hosts. To log in, run: gh auth login", file=sys.stderr)
+        sys.exit(1)
+    where = "keyring" if s.get("storage") == "keyring" else "/home/owner/.config/gh/hosts.yml"
+    print(f"github.com\n  ✓ Logged in to github.com account {s['account']} ({where})\n  - Active account: true\n"
+          f"  - Git operations protocol: ssh\n  - Token: {TOKEN}\n  - Token scopes: 'admin:public_key', 'repo'")
+elif a[:2] == ["repo", "view"]:
+    r = s.get("repos", {}).get(a[2])
+    if not r:
+        print(f"GraphQL: Could not resolve to a Repository with the name '{a[2]}'.", file=sys.stderr)
+        sys.exit(1)
+    bare = os.path.join(ROOT, a[2] + ".git")
+    empty = subprocess.run(["git", "-C", bare, "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True).returncode != 0
+    print(json.dumps({"visibility": r["visibility"].upper(), "isEmpty": empty}))
+elif a[:2] == ["repo", "create"]:
+    fail_once(s, "create")
+    name, vis = a[2], ("public" if "--public" in a else "private")
+    full = f"{s['account']}/{name}"
+    if full in s.get("repos", {}):
+        print("GraphQL: Name already exists on this account (createRepository)", file=sys.stderr)
+        sys.exit(1)
+    s = load()
+    s.setdefault("repos", {})[full] = {"visibility": vis, "keys": []}
+    save(s)
+    os.makedirs(os.path.join(ROOT, s["account"]), exist_ok=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", os.path.join(ROOT, full + ".git")], check=True)
+    print(f"https://github.com/{full}")
+elif a[:3] == ["repo", "deploy-key", "add"]:
+    fail_once(s, "deploy_key")
+    pub = open(a[3]).read().split()
+    full = a[a.index("--repo") + 1]
+    r = s["repos"][full]
+    key = " ".join(pub[:2])
+    if any(k["key"] == key for k in r["keys"]):
+        print("key is already in use", file=sys.stderr)
+        sys.exit(1)
+    r["keys"].append({"key": key, "title": a[a.index("--title") + 1], "read_only": "--allow-write" not in a})
+    save(s)
+elif a[:1] == ["api"] and a[1] == "meta":
+    print(json.dumps({"ssh_keys": s.get("host_keys", ["ssh-ed25519 STANDINHOSTKEY0001"])}))
+elif a[:1] == ["api"] and a[1].startswith("repos/") and a[1].endswith("/keys"):
+    full = a[1][len("repos/"):-len("/keys")]
+    print(json.dumps(s["repos"].get(full, {}).get("keys", [])))
+else:
+    print("stand-in gh: unknown command " + " ".join(a), file=sys.stderr)
+    sys.exit(2)

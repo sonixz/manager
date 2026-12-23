@@ -1,6 +1,6 @@
 """Clients of manager's MCP from outside, each with a level. Carried from agent-manager-gd's engine/mcp_clients.py at
-a268bea (MIT, same owner), cut to what Loop 004 needs: no loans of sessions, no experts, no Second Brain, no
-provisioning; repositories are replaced by « places » (folders the owner names for a client) until repositories come.
+a268bea (MIT, same owner), cut to what Loop 004 needs: no loans of sessions, no experts, no Second Brain. Places are folders the owner names
+for a client; Loop 006 adds repositories ticked for it and provisioning when its profile allows it.
 
 A client (ChatGPT, through its vendor's tunnel, for one) is made by the owner. It gets its own token, written in
 <home>/mcp-clients/<id>.token (0600, folder 0700) for the command that starts the MCP server
@@ -15,7 +15,10 @@ Levels:
 Revoking deletes the token at once: the next call gets 401.
 
 The profile is the defaults and the ceiling of the sessions it starts: the level (at most its cap) and Claude Code's
-Remote Control. A call may narrow it, never widen it.
+Remote Control, and (Loop 006) whether it may provision repositories. A call may narrow it, never widen it.
+
+Loop 006 (finding M12): a revoked client can be removed by the owner, its row and its token file with it; a client
+that is not revoked must be revoked first.
 """
 from __future__ import annotations
 
@@ -49,7 +52,8 @@ CREATE TABLE IF NOT EXISTS mcp_clients (
 """
 
 # The launch profile of a client's sessions: the defaults and the ceiling. « level » empty means its cap.
-DEFAULT_PROFILE = {"level": "", "remote": False}
+DEFAULT_PROFILE = {"level": "", "remote": False, "provision": False}
+REPO_ID = re.compile(r"^[0-9a-f]{8}$")
 
 
 def _sha(token: str) -> str:
@@ -84,7 +88,10 @@ class McpClients:
     def _out(r: sqlite3.Row) -> dict:
         d = dict(r)
         d.pop("token_sha256", None)
-        d.pop("repos", None)   # a database made by Agent Manager GD: its repositories mean nothing here
+        try:   # Loop 006: the connected repositories ticked for it (ids; one the engine does not know is ignored)
+            d["repos"] = [x for x in json.loads(d.get("repos") or "[]") if isinstance(x, str) and REPO_ID.match(x)]
+        except ValueError:
+            d["repos"] = []
         d["places"] = json.loads(d.get("places") or "[]")
         stored = d.pop("profile", "") or ""
         try:
@@ -101,6 +108,7 @@ class McpClients:
         if out["level"] and (out["level"] not in CAPS or CAPS.index(out["level"]) > CAPS.index(cap if cap in CAPS else "edits")):
             out["level"] = ""
         out["remote"] = bool(out["remote"])
+        out["provision"] = bool(out["provision"])
         return out
 
     @staticmethod
@@ -110,7 +118,7 @@ class McpClients:
             raise ValueError("profile: an object")
         unknown = [k for k in p if k not in DEFAULT_PROFILE]
         if unknown:
-            raise ValueError("profile: unknown " + ", ".join(sorted(unknown)) + " (known: level, remote)")
+            raise ValueError("profile: unknown " + ", ".join(sorted(unknown)) + " (known: level, remote, provision)")
         out = {**DEFAULT_PROFILE, **p}
         lvl = str(out["level"] or "")
         if lvl and lvl not in CAPS:
@@ -119,6 +127,8 @@ class McpClients:
             raise ValueError(f"profile level « {lvl} » is above its cap « {cap} »")
         if not isinstance(out["remote"], bool):
             raise ValueError("profile remote: true or false")
+        if not isinstance(out["provision"], bool):
+            raise ValueError("profile provision: true or false")
         out["level"] = lvl
         return json.dumps(out, ensure_ascii=False)
 
@@ -139,9 +149,17 @@ class McpClients:
             out.append(p)
         return json.dumps(out, ensure_ascii=False)
 
-    def all(self) -> list[dict]:
+    @staticmethod
+    def _repos_check(repos: list) -> str:
+        if not isinstance(repos, list) or not all(isinstance(x, str) and REPO_ID.match(x) for x in repos):
+            raise ValueError("repos: a list of repository ids")
+        return json.dumps(list(dict.fromkeys(repos)))
+
+    def all(self, revoked: bool = False) -> list[dict]:
+        """The clients that may call (revoked=False), or those revoked and not removed yet (revoked=True)."""
         with closing(self._db()) as db:
-            rows = db.execute("SELECT * FROM mcp_clients WHERE revoked = 0 ORDER BY created").fetchall()
+            rows = db.execute("SELECT * FROM mcp_clients WHERE " + ("revoked > 0" if revoked else "revoked = 0")
+                              + " ORDER BY created").fetchall()
         return [self._out(r) for r in rows]
 
     def get(self, cid: str) -> dict:
@@ -160,13 +178,14 @@ class McpClients:
         return level, cap
 
     def add(self, name: str, level: str = "read", cap: str = "edits", places: list | None = None,
-            profile: dict | None = None) -> dict:
+            profile: dict | None = None, repos: list | None = None) -> dict:
         name = (name or "").strip()
         if not NAME_OK.match(name):
             raise ValueError("a name of 1 to 40 characters (letters, digits, spaces)")
         level, cap = self._check(level, cap)
         pl = self._places_check(places or [])
         pj = self._profile_check(profile or {}, cap)
+        rj = self._repos_check(repos or [])
         cid = secrets.token_hex(5)
         token = secrets.token_urlsafe(32)
         os.makedirs(self.folder, mode=0o700, exist_ok=True)
@@ -175,12 +194,12 @@ class McpClients:
         with os.fdopen(fd, "w") as f:
             f.write(token)
         with closing(self._db()) as db, db:
-            db.execute("INSERT INTO mcp_clients (id, name, level, cap, token_sha256, created, profile, places) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                       (cid, name, level, cap, _sha(token), time.time(), pj, pl))
+            db.execute("INSERT INTO mcp_clients (id, name, level, cap, token_sha256, created, profile, places, repos) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (cid, name, level, cap, _sha(token), time.time(), pj, pl, rj))
         return self.get(cid)
 
     def set(self, cid: str, level: str | None = None, cap: str | None = None, places: list | None = None,
-            profile: dict | None = None, name: str | None = None) -> dict:
+            profile: dict | None = None, name: str | None = None, repos: list | None = None) -> dict:
         """Its name, level, cap, places and launch profile (a dict of the keys to change). The profile's level stays at
         most the cap."""
         cur = self.get(cid)
@@ -188,12 +207,13 @@ class McpClients:
         pl = self._places_check(cur["places"] if places is None else places)
         pj = self._profile_check({**cur["profile"], **(profile or {})}, cap) if profile is not None else \
             json.dumps(self._profile_out(cur["profile"], cap), ensure_ascii=False)   # a lower cap lowers its level
+        rj = self._repos_check(cur["repos"] if repos is None else repos)
         nm = cur["name"] if name is None else (name or "").strip()
         if not NAME_OK.match(nm):
             raise ValueError("a name of 1 to 40 characters (letters, digits, spaces)")
         with closing(self._db()) as db, db:
-            db.execute("UPDATE mcp_clients SET name = ?, level = ?, cap = ?, places = ?, profile = ? WHERE id = ?",
-                       (nm, level, cap, pl, pj, cid))
+            db.execute("UPDATE mcp_clients SET name = ?, level = ?, cap = ?, places = ?, profile = ?, repos = ? WHERE id = ?",
+                       (nm, level, cap, pl, pj, rj, cid))
         return self.get(cid)
 
     def revoke(self, cid: str) -> dict:
@@ -205,6 +225,22 @@ class McpClients:
         except OSError:
             pass
         return {"ok": True, "clients": self.all()}
+
+    def remove(self, cid: str) -> dict:
+        """Finding M12: a revoked client, removed with its token file. One that is not revoked is refused."""
+        with closing(self._db()) as db:
+            r = db.execute("SELECT revoked FROM mcp_clients WHERE id = ?", (cid,)).fetchone()
+        if not r:
+            raise KeyError(cid)
+        if not r["revoked"]:
+            raise PermissionError("this client is not revoked: revoke it first (POST /mcp-clients/<id>/revoke)")
+        with closing(self._db()) as db, db:
+            db.execute("DELETE FROM mcp_clients WHERE id = ? AND revoked > 0", (cid,))
+        try:
+            os.remove(self.token_path(cid))
+        except OSError:
+            pass
+        return {"removed": cid, "clients": self.all(), "revoked": self.all(revoked=True)}
 
     def digests(self) -> set[str]:
         """The SHA-256 of every client's token, revoked ones too (masked wherever a client reads)."""

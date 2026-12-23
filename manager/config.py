@@ -49,6 +49,8 @@ VARIABLES = {
     "never given to a session)",
     "MANAGER_MEMORY_LEVEL": "a session's level in the memory: read, propose_items (default) or propose_changes",
     "MANAGER_MEMORY_NAME": "the memory's server name, as an agent sees it (default memory)",
+    "MANAGER_GH": "the GitHub CLI the engine runs for the owner (default gh, found on the PATH): a command name or an "
+    "absolute path; its sign-in is the owner's, typed in a terminal he sees",
 }
 
 MEMORY_LEVELS = ("read", "propose_items", "propose_changes")
@@ -56,6 +58,7 @@ DEFAULT_MEMORY_LEVEL = "propose_items"
 DEFAULT_MEMORY_NAME = "memory"
 MEMORY_URL_OK = re.compile(r"^https?://[A-Za-z0-9.\-\[\]:]+(:[0-9]{1,5})?/?$")
 SERVER_NAME_OK = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+PROGRAM_OK = re.compile(r"^[A-Za-z0-9_./+-]{1,200}$")
 
 DEFAULT_CLIENT_MAX_RUNNING = 2
 ON_OFF = {"on": True, "yes": True, "true": True, "1": True, "off": False, "no": False, "false": False, "0": False}
@@ -99,6 +102,7 @@ class Config:
     memory_token_file: str = ""
     memory_level: str = DEFAULT_MEMORY_LEVEL
     memory_name: str = DEFAULT_MEMORY_NAME
+    gh: str = "gh"
 
     @property
     def token_path(self) -> str:
@@ -187,6 +191,11 @@ def load(env=None) -> Config:
     if not SERVER_NAME_OK.match(memory_name) or memory_name == "manager":
         raise ConfigError(f"{var}: {raw!r} is not a server name (letters, digits, dash, underscore; not manager)")
 
+    raw, var = setting("GH", env)
+    gh = _expand(raw.strip(), env) if raw.strip() else "gh"
+    if not PROGRAM_OK.match(gh) or ("/" in gh and not os.path.isabs(gh)):
+        raise ConfigError(f"{var}: {raw!r} is not a program (a command name, or an absolute path)")
+
     return Config(
         host=host,
         port=port,
@@ -199,4 +208,5 @@ def load(env=None) -> Config:
         memory_token_file=memory_token_file,
         memory_level=memory_level,
         memory_name=memory_name,
+        gh=gh,
     )
