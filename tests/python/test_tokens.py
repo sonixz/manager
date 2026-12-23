@@ -121,6 +121,21 @@ class TokensTest(unittest.TestCase):
         code, back = self.call("POST", f"/sessions/{self.stranger['id']}/revive", {}, token=mine)
         self.assertEqual((code, back["revived"]["by"]), (200, self.lead["id"]))
 
+    def test_stop_by_is_asked_in_the_tokens_own_name_and_on_its_descendants_only(self):
+        """Loop 004 (finding M8): the agents' stop_session route."""
+        mine = self.token_of(self.lead["id"])
+        _, child = self.call("POST", "/sessions", {"name": "Child", "tool": "shell", "cwd": self.tmp}, token=mine)
+        code, err = self.call("POST", f"/sessions/{child['id']}/stop-by", {"by": self.stranger["id"]}, token=mine)
+        self.assertEqual(code, 403, err)
+        code, err = self.call("POST", f"/sessions/{self.stranger['id']}/stop-by", {}, token=mine)
+        self.assertEqual(code, 403, err)
+        self.assertEqual(self.s.get(self.stranger["id"])["state"], "running")
+        code, done = self.call("POST", f"/sessions/{child['id']}/stop-by", {"reason": "done"}, token=mine)
+        self.assertEqual((code, done["stopped"][0]["by_name"]), (200, "Lead"))
+        # a client's routes are not a session's
+        self.assertEqual(self.call("GET", "/client/sessions", token=mine)[0], 401)
+        self.assertEqual(self.call("POST", "/mcp-clients", {"name": "x"}, token=mine)[0], 403)
+
     def test_a_token_is_revoked_at_removal_and_archive_and_replaced_when_tmux_is_made_again(self):
         lead_token, stranger_token = self.token_of(self.lead["id"]), self.token_of(self.stranger["id"])
         self.s.remove(self.stranger["id"])

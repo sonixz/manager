@@ -88,5 +88,24 @@ class RefusalsTest(unittest.TestCase):
         self.refused("MANAGER_HOME", XDG_DATA_HOME="/x", MANAGER_HOME="/x/agent-manager-gd/")
 
 
+class ClientSettingsTest(unittest.TestCase):
+    """Loop 004: how many sessions a client may run, and whether they may push and merge (the owner's to decide)."""
+
+    def test_defaults_two_running_and_no_push(self):
+        c = load(env())
+        self.assertEqual((c.client_max_running, c.client_git), (2, False))
+
+    def test_values_are_read(self):
+        c = load(env(MANAGER_CLIENT_MAX_RUNNING="0", MANAGER_CLIENT_GIT="on"))
+        self.assertEqual((c.client_max_running, c.client_git), (0, True))
+
+    def test_a_wrong_value_names_its_variable(self):
+        for name, value in (("MANAGER_CLIENT_MAX_RUNNING", "-1"), ("MANAGER_CLIENT_MAX_RUNNING", "two"),
+                            ("MANAGER_CLIENT_GIT", "maybe")):
+            with self.assertRaises(ConfigError) as e:
+                load(env(**{name: value}))
+            self.assertIn(name, str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

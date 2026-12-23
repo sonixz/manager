@@ -39,7 +39,14 @@ VARIABLES = {
     "MANAGER_HOST_SAMPLE": "seconds between two readings of memory and processor (default 30); 0 or off stops them",
     "MANAGER_CLAUDE_DIR": "where Claude Code keeps its conversation logs, for token usage (default ~/.claude/projects)",
     "MANAGER_CODEX_DIR": "where Codex keeps its session logs, for token usage (default ~/.codex/sessions)",
+    "MANAGER_CLIENT_MAX_RUNNING": "sessions a client from outside may have running at once, its own and those under "
+    "them (default 2); 0: no limit",
+    "MANAGER_CLIENT_GIT": "on: a client's sessions may git push, merge and rebase by default; off (default): they may "
+    "not until the owner allows it for a session",
 }
+
+DEFAULT_CLIENT_MAX_RUNNING = 2
+ON_OFF = {"on": True, "yes": True, "true": True, "1": True, "off": False, "no": False, "false": False, "0": False}
 
 
 class ConfigError(ValueError):
@@ -74,6 +81,8 @@ class Config:
     home: str
     socket: str
     host_sample: str
+    client_max_running: int = DEFAULT_CLIENT_MAX_RUNNING
+    client_git: bool = False
 
     @property
     def token_path(self) -> str:
@@ -127,4 +136,28 @@ def load(env=None) -> Config:
         except ValueError:
             raise ConfigError(f"{var}: {raw!r} is not a number of seconds (or off)") from None
 
-    return Config(host=host, port=port, home=home, socket=socket, host_sample=raw)
+    host_sample = raw
+
+    raw, var = setting("CLIENT_MAX_RUNNING", env)
+    client_max_running = DEFAULT_CLIENT_MAX_RUNNING
+    if raw:
+        if not raw.isdigit() or int(raw) > 1000:
+            raise ConfigError(f"{var}: {raw!r} is not a number of sessions (a whole number from 0, no limit, to 1000)")
+        client_max_running = int(raw)
+
+    raw, var = setting("CLIENT_GIT", env)
+    client_git = False
+    if raw:
+        if raw.strip().lower() not in ON_OFF:
+            raise ConfigError(f"{var}: {raw!r} is not on or off")
+        client_git = ON_OFF[raw.strip().lower()]
+
+    return Config(
+        host=host,
+        port=port,
+        home=home,
+        socket=socket,
+        host_sample=host_sample,
+        client_max_running=client_max_running,
+        client_git=client_git,
+    )

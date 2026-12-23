@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 from manager.api import load_token, serve
@@ -98,6 +99,42 @@ class AgentsMcpTest(unittest.TestCase):
         for r in (listed, started, sent):
             self.assertIn("no session token", r["error"])
         self.assertEqual(len(self.s.list()), before)
+
+    def test_an_agent_stops_its_child_recorded_and_nothing_else(self):
+        """Loop 004 (finding M8): stop_session, in the agent's own name, on its descendants only."""
+        child, = self.mcp([("start_session", {"name": "Helper", "tool": "shell"})])
+        for sid, words in ((self.parent["id"], "does not stop itself"), (self.other["id"], "only stop sessions you started")):
+            refused, = self.mcp([("stop_session", {"id": sid})])
+            self.assertIn(words, refused["error"])
+            self.assertEqual(self.s.get(sid)["state"], "running")
+        up, = self.mcp([("stop_session", {"id": self.parent["id"]})], me=child["id"])   # its parent: never
+        self.assertIn("only stop sessions you started", up["error"])
+        stopped, = self.mcp([("stop_session", {"id": child["id"], "reason": "its part is done"})])
+        self.assertEqual([x["id"] for x in stopped["stopped"]], [child["id"]])
+        seen = self.s.get(child["id"])["stopped"]
+        self.assertEqual((seen["by"], seen["by_name"], seen["reason"]), (self.parent["id"], "Lead", "its part is done"))
+        self.assertIsNotNone(self.s.store.get(child["id"]))                       # nothing deleted
+        self.mcp([("restart_session", {"id": child["id"]})])
+        self.assertIsNone(self.s.get(child["id"])["stopped"])                   # running again: the mark goes
+
+    def test_an_agents_first_message_reaches_its_child(self):
+        """Loop 004 (finding M8): start_session takes a first message (prompt); the route already did."""
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_dir)
+        with open(os.path.join(bin_dir, "claude"), "w") as f:
+            f.write('#!/bin/sh\necho "stand-in last: $(eval echo \\${$#})"\nexec sleep 600\n')
+        os.chmod(os.path.join(bin_dir, "claude"), 0o755)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = bin_dir + os.pathsep + old
+        try:
+            child, = self.mcp([("start_session", {"name": "Writer", "tool": "claude", "prompt": "Write the notes"})])
+        finally:
+            os.environ["PATH"] = old
+        self.assertNotIn("error", child)
+        end = time.monotonic() + 10
+        while time.monotonic() < end and "last: Write the notes" not in self.s.preview(child["id"]):
+            time.sleep(0.1)
+        self.assertIn("last: Write the notes", self.s.preview(child["id"]))
 
     def test_every_agent_session_is_offered_the_server(self):
         cmd = self.s.command_for({"id": "x1", "tool": "claude", "name": "x"})

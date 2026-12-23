@@ -92,6 +92,12 @@ class Store:
                 db.execute("ALTER TABLE sessions ADD COLUMN machines_auto INTEGER NOT NULL DEFAULT 0")
             if "mcps" not in cols:  # Loop 49a: the owner's MCP servers ticked for this session, as JSON
                 db.execute("ALTER TABLE sessions ADD COLUMN mcps TEXT NOT NULL DEFAULT '[]'")
+            if "client" not in cols:  # Loop 004 (the source's Loop 50): the client from outside that started it
+                db.execute("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT ''")
+            if "stopped_at" not in cols:  # Loop 004 (the source's Loop 51a): who stopped it, when, why, what it was doing
+                db.execute("ALTER TABLE sessions ADD COLUMN stopped_at REAL NOT NULL DEFAULT 0")
+                for col in ("stopped_by", "stopped_by_name", "stop_reason", "final_state"):
+                    db.execute(f"ALTER TABLE sessions ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
             gcols = {r[1] for r in db.execute("PRAGMA table_info(groups)")}
             if "level" not in gcols:  # a group's default level
                 db.execute("ALTER TABLE groups ADD COLUMN level TEXT NOT NULL DEFAULT ''")
@@ -133,7 +139,8 @@ class Store:
     def update(self, sid: str, **fields) -> None:
         allowed = {k: v for k, v in fields.items() if k in ("name", "grp", "archived", "archived_at", "cwd", "worktree",
                                                             "brain_client", "remote_control", "brain_document", "level", "role", "model",
-                                                            "git_push", "git_merge", "access", "extra_dirs", "os_sandbox", "secrets", "expert", "machines_auto", "mcps")}
+                                                            "git_push", "git_merge", "access", "extra_dirs", "os_sandbox", "secrets", "expert", "machines_auto", "mcps",
+                                                            "client", "stopped_at", "stopped_by", "stopped_by_name", "stop_reason", "final_state")}
         if not allowed:
             return
         sets = ", ".join(f"{k} = :{k}" for k in allowed)

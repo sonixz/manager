@@ -59,3 +59,8 @@ class SessionTokens:
         with closing(self._db()) as db:
             row = db.execute("SELECT session_id FROM session_tokens WHERE digest = ?", (digest(token),)).fetchone()
         return row[0] if row else ""
+
+    def digests(self) -> set[str]:
+        """The digest of every live session token (masked wherever a client reads)."""
+        with closing(self._db()) as db:
+            return {r[0] for r in db.execute("SELECT digest FROM session_tokens")}

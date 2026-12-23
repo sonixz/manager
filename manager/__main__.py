@@ -50,6 +50,8 @@ def run_serve(cfg: config.Config) -> int:
         return fail(f"cannot create the data folder {cfg.home} (MANAGER_HOME): {e.strerror}", CONFIG_ERROR)
     sessions = Sessions(Store(os.path.join(cfg.home, "data", "sessions.sqlite3")), tmux, cfg.home)
     sessions.port = cfg.port
+    sessions.client_max_running = cfg.client_max_running  # Loop 004: clients from outside
+    sessions.client_git = cfg.client_git
     try:
         srv = serve(sessions, load_token(cfg.home), cfg.port)
     except OSError as e:
@@ -165,6 +167,7 @@ def run_stop(cfg: config.Config) -> int:
 
 def run_config(cfg: config.Config) -> int:
     print(f"host={cfg.host}\nport={cfg.port}\nhome={cfg.home}\ntmux_socket={cfg.socket}")
+    print(f"client_max_running={cfg.client_max_running}\nclient_git={'on' if cfg.client_git else 'off'}")
     return 0
 
 

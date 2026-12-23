@@ -5,12 +5,14 @@ import hmac
 import json
 import os
 import secrets
+import shlex
 import socket
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__ as VERSION
-from .sessions import Sessions, tools_status
+from .sessions import AGENTS_MCP, Sessions, tools_status
 
 
 def load_token(home: str) -> str:
@@ -22,6 +24,13 @@ def load_token(home: str) -> str:
             f.write(secrets.token_urlsafe(32))
     with open(path, encoding="utf-8") as f:
         return f.read().strip()
+
+
+def client_command(sessions: Sessions, cid: str) -> str:
+    """Loop 004: what the owner gives the tunnel for a client: its MCP process, its id, where the engine is. No key:
+    the process reads the client's token from <home>/mcp-clients/<id>.token."""
+    return shlex.join([sys.executable or "python3", AGENTS_MCP, "--client", cid, "--home", os.path.abspath(sessions.home),
+                       "--port", str(sessions.port)])
 
 
 def make_handler(sessions: Sessions, token: str):
@@ -93,7 +102,56 @@ def make_handler(sessions: Sessions, token: str):
                     if str(b.get("by") or me) != me:
                         return self._reply(403, {"error": "a session brings sessions back in its own name only"})
                     return self._reply(200, sessions.revive(sid, me, bool(b.get("fresh", False))))
+                if method == "POST" and action == "stop-by":   # Loop 004 (M8): stop_session, in the token's own name
+                    b = self._body()
+                    if str(b.get("by") or me) != me:
+                        return self._reply(403, {"error": "a session stops sessions in its own name only"})
+                    return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
+                                                             str(b.get("descendants", "refuse")), by=me))
             return self._reply(403, {"error": "the owner's only: a session's token does not open this route"})
+
+        def _client(self, method: str, parts: list, url) -> None:
+            """Loop 004 (the source's Loop 50): the routes a client from outside may call, by its level; nothing else of
+            the API. Only a client's token opens them."""
+            client = sessions.mcp_clients.authenticate(self.headers.get("Authorization", ""))
+            if not client:
+                return self._reply(401, {"error": "unauthorised"})
+            drive = client["level"] == "drive"
+            try:
+                if parts == ["whoami"] and method == "GET":
+                    return self._reply(200, sessions.client_profile(client))
+                if parts == ["sessions"] and method == "GET":
+                    return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
+                if parts == ["sessions"] and method == "POST":
+                    return self._reply(201, sessions.client_start(client, self._body()))
+                if len(parts) in (2, 3) and parts[0] == "sessions":
+                    sid, action = parts[1], (parts[2] if len(parts) == 3 else "")
+                    if method == "GET" and action == "":
+                        return self._reply(200, sessions.client_view(sessions.get(sid)))
+                    if method == "GET" and action == "screen":
+                        q = parse_qs(url.query)
+                        return self._reply(200, {"text": sessions.client_screen(sid, int(q.get("lines", ["40"])[0]))})
+                    if method == "POST" and action == "stop":   # its sessions and theirs
+                        b = self._body()
+                        return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
+                                                                 str(b.get("descendants", "refuse")), client=client))
+                    if method == "POST" and action == "send":
+                        sessions.client_owns(client, sid)
+                        sessions.send(sid, sessions.client_text(str(self._body().get("text", ""))))
+                        return self._reply(200, {"ok": True})
+                return self._reply(404 if drive or method == "GET" else 403,
+                                   {"error": "not found" if drive or method == "GET" else "this client may only read (level read)"})
+            except KeyError:
+                return self._reply(404, {"error": "no such session"})
+            except PermissionError as e:
+                return self._reply(403, {"error": str(e)})
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._reply(400, {"error": str(e)})
+            except RuntimeError as e:
+                return self._reply(500, {"error": str(e)})
+
+        def _client_out(self, c: dict) -> dict:
+            return {**c, "command": client_command(sessions, c["id"])}
 
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
@@ -111,6 +169,8 @@ def make_handler(sessions: Sessions, token: str):
             if parts == ["health"]:
                 # the instance id tells this engine from another one on the same port (manager status, stop)
                 return self._reply(200, {"ok": True, "version": VERSION, "instance": getattr(sessions, "instance", "")})
+            if parts[:1] == ["client"]:   # Loop 004: a client's token, and only there
+                return self._client(method, parts[1:], url)
             me = self._caller()
             if me is None:
                 return self._reply(401, {"error": "unauthorised"})
@@ -196,6 +256,24 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, sessions.tree())
                 if parts == ["sessions"] and method == "POST":
                     return self._reply(201, self._create(self._body()))
+                if parts == ["mcp-clients"] and method == "GET":   # Loop 004: clients from outside, the owner's
+                    return self._reply(200, {"clients": [self._client_out(c) for c in sessions.mcp_clients.all()]})
+                if parts == ["mcp-clients"] and method == "POST":
+                    b = self._body()
+                    c = sessions.mcp_clients.add(str(b.get("name", "")), str(b.get("level", "read")), str(b.get("cap", "edits")),
+                                                 b.get("places") or [], b.get("profile") or {})
+                    return self._reply(201, self._client_out(c))
+                if len(parts) == 3 and parts[0] == "mcp-clients" and method == "POST":
+                    cid, act, b = parts[1], parts[2], self._body()
+                    try:
+                        if act == "set":
+                            return self._reply(200, self._client_out(sessions.mcp_clients.set(
+                                cid, b.get("level"), b.get("cap"), b.get("places"), b.get("profile"), b.get("name"))))
+                        if act == "revoke":
+                            return self._reply(200, sessions.mcp_clients.revoke(cid))
+                    except KeyError:
+                        return self._reply(404, {"error": "no such client"})
+                    return self._reply(404, {"error": "not found"})
                 if len(parts) >= 2 and parts[0] == "sessions":
                     sid = parts[1]
                     action = parts[2] if len(parts) > 2 else ""
@@ -276,8 +354,11 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(200, sessions.finish(sid, bool(b.get("merge", False)), bool(b.get("delete_branch", False))))
                     if method == "POST" and action == "restart":
                         return self._reply(200, sessions.restart(sid))
-                    if method == "POST" and action == "stop":
-                        return self._reply(200, sessions.stop(sid))
+                    if method == "POST" and action == "stop":   # Loop 004: recorded, by « owner »
+                        b = self._body()
+                        return self._reply(200, sessions.stop(sid, str(b.get("reason", "")), str(b.get("descendants", "leave"))))
+                    if method == "GET" and action == "final":   # what it was doing when it was stopped, its last screen
+                        return self._reply(200, sessions.final_state(sid))
                     if method == "POST" and action == "move":
                         b = self._body()
                         sessions.move(sid, str(b.get("group", "")), int(b.get("index", 0)))

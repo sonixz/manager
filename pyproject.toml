@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "manager"
-version = "0.3.0"
+version = "0.4.0"
 description = "manAIger: coding-agent sessions in a tmux server of their own, a local API and an MCP server for agents"
 readme = "README.md"
 license = { text = "MIT" }
@@ -63,5 +63,5 @@ ignore_missing_imports = true
 # The modules carried from agent-manager-gd are kept as they were copied: typing them is a later loop (BACKLOG.md).
 [[tool.mypy.overrides]]
 module = ["manager.api", "manager.sessions", "manager.store", "manager.tmux", "manager.hook", "manager.mcp_agents",
-          "manager.review", "manager.usage", "manager.host", "manager.host_history"]
+          "manager.review", "manager.usage", "manager.host", "manager.host_history", "manager.mcp_clients"]
 ignore_errors = true
