@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-008",
+  "summary": "manAIger 0.8.0: secrets given to a session, by name (the hosted lab's step D). A session's record holds the names, set by the owner at its start or from its next start. The engine keeps no vault: at each start, restart and resume it asks a provider the owner names (MANAGER_SECRETS_COMMAND, a program run without a shell: names in, values or a sentence out), before anything is made; a provider that cannot give them refuses the start with its own sentence (409), and nothing is made or changed. The values wait in the engine's memory with a single-use ticket of 90 seconds; a launcher in front of the program trades the ticket on 127.0.0.1, sets them in its own environment and becomes the program, which does not start without them. No file, database, log, tmux environment or command line holds a value. A journal says given, refused or expired, never a value. A client gets only names its profile holds and its call asks for; an agent's child and a fork get none. Tested against a stand-in vault; not pushed; the commit the lab would pin is 1902494.",
+  "delivered": [
+    "manager/secretgate.py (new): names checked (reserved ones and MANAGER_ names refused, 32 at most), the provider run with four environment variables and a 10-second limit, the ticket (single use, 90 seconds, in memory), the journal (table secret_journal, 2000 lines kept), the values' digests in memory for masking.",
+    "manager/secret_launch.py (new): trades the ticket, sets the values and MANAGER_SECRETS, execs the program; without them, one line and the program does not start.",
+    "sessions.py: secrets at create (asked before the record is made), restart and resume (asked before anything changes); set_secrets from the next start; secrets in a session's view (names); a client's start_session takes secrets among its profile's; masking with the values given.",
+    "api.py: POST /secret-ticket (no token, the ticket is the right), GET /secrets (provider and journal), POST /sessions/<id>/secrets, POST /sessions with secrets for the owner only (a session's token cannot give its child one); 409 with the provider's sentence.",
+    "mcp_clients.py: the profile's secrets (names); mcp_agents.py: start_session takes secrets.",
+    "config.py, manager config, .env.example, README: MANAGER_SECRETS_COMMAND.",
+    "tests/python/test_secrets.py (10 tests, a stand-in vault and a stand-in tool); test_clients.py updated for the profile's new key.",
+    "Documents: README (the provider's protocol), SECURITY, ARCHITECTURE, STATUS, BACKLOG, index.html, docs/run-loop-008.md, devlog/loop-008.html; version 0.8.0."
+  ],
+  "changedFiles": [
+    "loops/008-mission.md",
+    "loops/008-report.json",
+    "manager/secretgate.py",
+    "manager/secret_launch.py",
+    "manager/sessions.py",
+    "manager/api.py",
+    "manager/mcp_clients.py",
+    "manager/mcp_agents.py",
+    "manager/config.py",
+    "manager/__main__.py",
+    "manager/__init__.py",
+    "pyproject.toml",
+    ".env.example",
+    "tests/python/test_secrets.py",
+    "tests/python/test_clients.py",
+    "README.md",
+    "SECURITY.md",
+    "ARCHITECTURE.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "index.html",
+    "docs/run-loop-008.md",
+    "devlog/loop-008.html",
+    "devlog/index.html"
+  ],
+  "decisions": [
+    "Confirmed (the owner's words relayed on 2026-12-23): secrets assigned to sessions as in the desktop app; no secret in a clear file.",
+    "Proposed: the provider is a command the owner names, not a local address with a token file: the engine holds no credential for the vault, and no new token lies in a file the sessions' user can read. The lab's command asks its console's vault, which answers only while it is open.",
+    "Proposed: the values are asked at the start, before anything is made, and kept in memory with the ticket (the desktop app asks at the ticket's trade): so a closed vault refuses the start with its sentence instead of a session that lacks its secrets.",
+    "Proposed: the launcher does not start the program without its secrets (the desktop app started it anyway).",
+    "Proposed: a client's secrets are names the owner puts in its profile, given only when its start_session asks for them; none by default. An agent's child and a fork get none.",
+    "Noted: the owner's word of 22:05 UTC, every session connected to the memory unless said otherwise, is already the engine's default whenever MANAGER_MEMORY_URL is set (Loop 005), clients' sessions included; on the lab it waits on the memory's owner token question."
+  ],
+  "tests": [
+    {
+      "command": "env -i HOME=<scratch> PATH=/usr/local/bin:/usr/bin:/bin TMUX_TMPDIR=<scratch> python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
+      "result": "passed",
+      "notes": "215 run, all passed, 30 skipped; after the last change to the code."
+    },
+    {
+      "command": "the same with the scratch venv's python (Textual 8.2.8)",
+      "result": "failed",
+      "notes": "215 run, 1 failed, 7 skipped: test_tree's « a session made here gets the keys » saw the session shown, not yet given the keys; the run shared the machine with this loop's real run; alone it passed 3 of 3; this loop changed nothing the panel uses."
+    },
+    {
+      "command": "python3 -m unittest tests.python.test_secrets",
+      "result": "passed",
+      "notes": "10 tests: given and nowhere else (files, tmux environment, /proc command lines, answers), a closed vault, a missing name and no provider refused with nothing made, no launcher without secrets, from the next start, the ticket once and not after its life, the launcher refusing, names checked, a client's names, an agent's child."
+    },
+    {
+      "command": "uvx ruff check . ; uvx ruff format (new files) ; uvx mypy",
+      "result": "passed",
+      "notes": "ruff clean; mypy: no issues in 34 source files."
+    },
+    {
+      "command": "python3 tools/check_public.py on a copy of the tracked and new files",
+      "result": "failed",
+      "notes": "The same 2 findings as Loops 006 and 007, in loops/006-mission.md as saved; nothing in Loop 008's files."
+    },
+    {
+      "command": "Real run: python3 -m manager serve in env -i, port 8745, socket mgr-loop008, its own data folder, a stand-in provider and a stand-in claude first in PATH; a driver over HTTP",
+      "result": "passed",
+      "notes": "docs/run-loop-008.md: the value made for the run reached the program with MANAGER_SECRETS; found in no file of the data folder, not in the engine's log, not in tmux's environment, on no command line; with the vault closed a new start and a restart were refused (409) with its sentence and nothing changed. The engine stopped, its tmux server ended, the port free."
+    },
+    {
+      "command": "The lab's console vault as provider; a real Claude Code session with a secret",
+      "result": "not_run",
+      "notes": "The lab's to write and try."
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The owner's decisions: accept Loops 004 to 008 and Loop 008's proposals.",
+    "The two public-check findings in loops/006-mission.md, before anything is pushed.",
+    "Pushing Loops 005 to 008, a pull request to main, CI, the merge and the tag: only on the owner's word in this session.",
+    "Answer to the lab's question, a user apart from the sessions (not built). While the engine and the sessions are one user, whatever the engine can obtain a session's script can obtain the same way, the provider's command included. The smallest change: (1) two users, the engine's (a private folder, 0700: its API token, the clients' tokens, the memory's owner token, whatever the provider's command needs) and the agents' (every session); (2) the tmux server runs as the agents' user, started once through one rule of the machine (a sudo rule allowing the engine's user to run tmux as the agents' user, or the lab's start script), then tmux's server-access -a <engine user> lets the engine send it every command directly, as today (tmux 3.3 or later; 3.4 here); every pane is then the agents' user; the socket's folder must be reachable by both; (3) a shared folder (a group both users are in) for what sessions read or write: their settings and MCP configurations, the hook's state, their own memory token and session token, their repository's key; (4) the engine's cost: its tmux calls name that socket, its paths split in two, its reading of the tools' usage logs goes into the agents' home by group, clones and worktrees are made as the agents' user (through tmux or the same rule), it no longer signals a session's process (it already stops them through tmux); a loop of medium size. What the machine must have: the second user, the group, tmux 3.3 or later, the rule; the lab's image. What it does not close: sessions read one another's files, repository keys they are given and their own secrets; the launcher's ticket on its command line is visible to the agents' user for up to 90 seconds — passing it on a pipe is the next step.",
+    "The lab's M14 to M16; the memory without the owner token; a level that never asks."
+  ],
+  "recommendedNextSteps": [
+    "What the lab must provide: a provider program on its machine, run by the engine's user, which reads {\"names\": [...], \"session\": {...}} on its standard input, asks the console's vault for those names, and prints {\"values\": {...}} or {\"error\": \"the vault is closed: open it with your password\"}; then set MANAGER_SECRETS_COMMAND to its absolute path; the console gives a session's names at its start (POST /sessions with secrets) or later (POST /sessions/<id>/secrets) and a client's in its profile (secrets); it shows GET /secrets's journal.",
+    "The owner says, in this session, whether the branch goes to main; the lab then pins 1902494 or the merge.",
+    "Next engine loop, proposed: the engine under a user apart (with the lab's image), and the ticket on a pipe."
+  ],
+  "reportedAt": "2026-12-23",
+  "submittedBy": "Claude Code (Claude Opus 5.5), Agent Manager session « Manager — client mode for an outside assistant »",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}
