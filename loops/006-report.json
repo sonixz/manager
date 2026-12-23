@@ -59,7 +59,7 @@
     "Proposed: the key follows the folder (clone, subfolder, worktree); a client's family gets only keys of repositories ticked for that client (this also closes, for keys, a Loop 004 gap: a client's session may start children in any folder).",
     "Proposed: MANAGER_GH names the CLI; a settings table for what the owner sets at run time.",
     "Proposed: a revoked client is removed in two steps (revoke, then DELETE); revoked clients listed with ?revoked=1, which answers the lab's corrected M12 (a revoked client vanished from the list, its row stayed).",
-    "Deviation from the mission: no RSA 3072 key for Azure DevOps. The public check refuses that vendor's name and the owner's principle is no vendor in the engine; every host other than GitHub gets an ed25519 key and what it opens is its own business."
+    "Deviation from the mission: no RSA 3072 key for the one git host that puts keys on an account. The public check refuses that vendor's name and the owner's principle is no vendor in the engine; every host other than GitHub gets an ed25519 key and what it opens is its own business."
   ],
   "tests": [
     {
