@@ -1,10 +1,12 @@
 # ARCHITECTURE · manAIger
 
 How manAIger is built: the engine of Loop 001, the panel of Loops 002 and 003, the clients from outside of
-Loop 004, each session's own access to the memory of Loop 005, and the repositories and GitHub of Loop 006. Every
+Loop 004, each session's own access to the memory of Loop 005, the repositories and GitHub of Loop 006, and the
+launch parameters of a client's sessions of Loop 007. Every
 fact here was checked in the code of this repository (package `manager/`); the decisions it rests on are told in the
 devlog ([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html),
-[Loop 004](devlog/loop-004.html), [Loop 005](devlog/loop-005.html), [Loop 006](devlog/loop-006.html)).
+[Loop 004](devlog/loop-004.html), [Loop 005](devlog/loop-005.html), [Loop 006](devlog/loop-006.html),
+[Loop 007](devlog/loop-007.html)).
 
 ## System context
 
@@ -373,6 +375,12 @@ that exists, a folder that is not empty, public or writing not allowed by the po
 `"repo"` afterwards (the session's git uses the new key).
 
 ## Constraints and trade-offs
+
+- **A client's launch parameters have two keys** (Loop 007). `full` for a client needs the engine's setting
+  `MANAGER_CLIENT_FULL`, read from the environment at the start and never changeable through the API, and the cap the
+  owner's token sets; the profile's `access` and `sandbox` are a floor that `client_start` raises a call to, and
+  `access_for` and `os_sandbox_for` keep for children. `Sessions.client_applies` is the one description of what
+  applies to a client, used by the owner's `GET /mcp-clients` and the client's `my_profile`.
 
 - **127.0.0.1 only, one user.** `MANAGER_HOST` accepts nothing else. Plain HTTP, one owner token, no rate limit: fine
   on a personal machine, unsafe anywhere else.

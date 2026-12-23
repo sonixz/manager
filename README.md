@@ -10,7 +10,7 @@ agent start and steer agents of its own,** and a panel in the terminal to see an
 [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md)
 
 manAIger is the engine of Agent Manager GD, a desktop app, extracted into a repository of its own. It is young:
-version 0.6.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
+version 0.7.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
 - the sessions as a narrow tree on the left;
 - the selected session on the right, as its real terminal: what you type there reaches the agent;
 - one key, Ctrl+Space, moves between the two.
@@ -21,7 +21,8 @@ tunnel, which starts a command) can be given a client of its own, with a level, 
 [below](#a-client-from-outside). Since 0.5.0, when you name an archivist (a memory with an MCP server), each Claude
 Code or Codex session gets an access of its own to it: [below](#each-session-its-own-access-to-the-memory). Since
 0.6.0 a repository is connected with a key of its own, and a client the owner allowed can create one on GitHub:
-[below](#repositories-and-github).
+[below](#repositories-and-github). Since 0.7.0 a client's profile holds a file access and the sandbox for its sessions,
+the owner can give it the level `full` on a machine set as a sandbox, and the owner's API says what applies to it.
 
 ![The panel: the tree on the left; on the right a real Claude Code session asks before writing a file, and the answer is typed there](devlog/img/loop-003-b-approval.png)
 
@@ -36,7 +37,7 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   program; a record of every stop; each session's own access to the memory (an archivist); repositories connected
   with a key of their own, used by the sessions in their folder, and repositories created on GitHub in recorded steps,
   by the owner or a client he allowed; the panel in the terminal.
-- **How it was checked:** 196 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
+- **How it was checked:** 205 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
@@ -85,14 +86,32 @@ process reads the client's token from `<home>/mcp-clients/<id>.token` (0600); th
 | `drive` | the five, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session`, `plan_repo`, `create_repo` |
 
 A drive client starts Claude Code or Codex (never a shell) only in its **places**, the folders the owner named for it
-(it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`), with an optional first
+(it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`; `full` too where the engine
+allows it, below), with an optional first
 message in words (no slash command, no line starting with `!`). It writes to the sessions it started, and stops or
 interrupts those and the sessions started under them. It never presses keys: approvals stay the owner's. What it
 reads is masked: the engine's tokens, the sessions' and the clients' (by their digest), and the usual shapes of keys
 (best effort). How many of its sessions may run at once, and whether they may push and merge, are two settings below.
 
-`GET /mcp-clients` lists the clients with their command; `POST /mcp-clients/<id>/set` changes the name, level, cap,
-places, repositories (`repos`, ids) and profile (`level`, `remote`, `provision`); `POST /mcp-clients/<id>/revoke`
+**Launch parameters** (since 0.7.0). A client's profile is the defaults and the floor of the sessions it starts:
+- `access`: `open`, `contained` (the default: Claude Code's file tools read and write in the session's folder only,
+  and get a refusal outside, in every mode) or `readonly`. `start_session` takes `access`; one less restricted than
+  the profile's is raised to it, and the answer says so in `notes`. A child of such a session is never less
+  restricted either.
+- `sandbox`: Claude Code's own sandbox for its shell commands (it needs `bwrap` and `socat`). When the profile says
+  `true`, every session the client starts has it, and a start is refused where it cannot run; a call may ask for it.
+- `level`: at most the cap. The cap `full` (no permission prompts: `--dangerously-skip-permissions`) needs two things:
+  the engine's setting `MANAGER_CLIENT_FULL=on`, which says the machine is a sandbox, and the owner's cap `full` on that
+  client. With the setting off, `full` is refused, and a client already at `full` acts as `auto` (its answer says so)
+  until the setting is on again. Claude Code refuses `full` as root: there a Claude Code session gets `auto`, said in
+  `notes`. Deny rules and the `contained` keys hold at `full` too.
+
+`GET /mcp-clients` lists the clients with their command and **`applies`**: everything that applies to the sessions
+of each (its cap, the levels it may give, whether `full` is allowed here, its access and sandbox, Remote Control,
+the running limit and how many run now, push and merge, its places and repositories by name, and notes);
+`GET /mcp-clients/<id>` gives one; `my_profile` tells the client the same `applies`. `POST /mcp-clients/<id>/set`
+changes the name, level, cap, places, repositories (`repos`, ids) and profile (`level`, `remote`, `provision`,
+`access`, `sandbox`); `POST /mcp-clients/<id>/revoke`
 deletes the token file and the next call gets 401. A revoked client is no longer in that list: `GET
 /mcp-clients?revoked=1` lists the revoked ones, and `DELETE /mcp-clients/<id>` removes one of them from the store
 (one that is not revoked is refused: revoke it first).
@@ -395,6 +414,7 @@ Environment variables only, all optional, checked at start. [`.env.example`](.en
 | `MANAGER_HOST_SAMPLE` | `30` | seconds between two readings of memory and processor; `0` or `off` stops them |
 | `MANAGER_CLAUDE_DIR`, `MANAGER_CODEX_DIR` | the tools' own log folders | where token usage is read |
 | `MANAGER_CLIENT_MAX_RUNNING` | `2` | sessions a client from outside may have running at once, its own and those started under them; `0`: no limit |
+| `MANAGER_CLIENT_FULL` | `off` | `on` only on a machine made to be a sandbox: the owner may then give a client the cap `full` (no permission prompts); `off`: a client's cap stops at `auto` |
 | `MANAGER_CLIENT_GIT` | `off` | `on`: a client's sessions may `git push`, merge and rebase by default; `off`: not until the owner allows it for a session (`POST /sessions/<id>/permissions`) |
 | `MANAGER_MEMORY_URL` | empty (no memory) | the archivist's address (`http://host:port`); set, each Claude Code or Codex session gets an access of its own |
 | `MANAGER_MEMORY_TOKEN_FILE` | none (needed with the address) | an absolute path: the file holding the archivist's owner token; read at each call, never given to a session |
@@ -429,7 +449,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 196 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 205 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 

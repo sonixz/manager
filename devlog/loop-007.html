@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 007 · Launch parameters for a client's sessions · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 007 · 2026-12-23 · not accepted by the owner yet</p>
+<h1>Launch parameters for a client's sessions</h1>
+<p class="meta">manAIger 0.7.0: the level <code>full</code> for a client where the machine is a sandbox, a file access and
+the sandbox in its profile, and what applies to it in the owner's API.</p>
+
+<h2>What started it</h2>
+<p>The owner's assistant started its first session through the tunnel, and that session stopped on a question
+nobody could answer. The owner's words, relayed the same evening, in substance: launch them with no permission
+prompts, as a parameter, since the machine is a sandbox; harden at the folder: by default a session reads and writes
+in its folder and not outside, it does not ask, it gets a refusal and goes on; the start takes these parameters, with
+a role; dedicated machines, for responsible professionals; above all, sessions with these permissions in folders and
+repositories managed with git.</p>
+
+<h2>The shape</h2>
+<ul>
+<li><strong>Two keys for <code>full</code>.</strong> The engine's setting <code>MANAGER_CLIENT_FULL</code> (off by
+default) says the machine is a sandbox; it is read from the environment at the start, so no token, the owner's
+included, can turn it on through the API. The owner's cap <code>full</code> on a client is the second key. With the
+setting off, <code>full</code> is refused, and a client already at <code>full</code> acts as <code>auto</code>, keeps
+its stored cap, and says why.</li>
+<li><strong>As root</strong>, where Claude Code refuses <code>full</code>, a Claude Code session gets
+<code>auto</code> and the answer says so; Codex has no such refusal.</li>
+<li><strong>The profile's <code>access</code></strong> (<code>contained</code> by default, as the owner described it)
+and <strong><code>sandbox</code></strong> are the floor of every session the client starts; <code>start_session</code>
+takes both, and what is raised is said in <code>notes</code>. A sandbox that cannot start refuses the start before
+anything is made.</li>
+<li><strong>What applies</strong> (the lab's M13): one description, <code>applies</code>, in <code>GET
+/mcp-clients</code>, the new <code>GET /mcp-clients/&lt;id&gt;</code> and the client's <code>my_profile</code>: cap,
+levels it may give, whether <code>full</code> is allowed here, access, sandbox and whether it can run here, Remote
+Control, the running limit and how many run now, push and merge, places and repositories by name, notes.</li>
+</ul>
+
+<h2>A session nobody watches</h2>
+<p>Claude Code 2.1.357's own help says <code>--permission-prompts none</code> works with <code>--print</code> only:
+the engine's sessions are interactive terminals, so it does not apply. What does: <code>full</code>, under an
+ordinary user, on a machine made to be a sandbox (deny rules and <code>contained</code> still hold). Where
+<code>full</code> is not wanted, the mode <code>dontAsk</code> refuses, without asking, whatever is not allowed
+beforehand, and the agent goes on. A sixth level for it belongs in the engine, but it needs a list of what is allowed
+beforehand, which is the owner's to decide and must be tried with the real tool: not built. A session at
+<code>auto</code> can still ask.</p>
+
+<h2>The memory's owner token</h2>
+<p>Since 0.5.0 the engine reads the archivist's owner token to make each session's access. Once the engine and its
+sessions are one ordinary user, a script of any session can read that file. Three ways out, in the order proposed:
+a narrower token from the archivist that may only make and revoke accesses of its own name at
+<code>propose_items</code> at most (a change in the archivist; the engine reads another file, nothing else);
+the lab making each access and handing it to the engine (but agents' and clients' children do not pass through the
+console); the engine as a user of its own, apart from the sessions' user, which also closes M10 for every token and
+key. Until one of them, the engine on that machine runs without <code>MANAGER_MEMORY_URL</code>, and the console
+keeps making the accesses.</p>
+
+<h2>The run, against stand-ins</h2>
+<p><a href="../docs/run-loop-007.md">docs/run-loop-007.md</a>: an engine of its own with
+<code>MANAGER_CLIENT_FULL=on</code>; a client at cap <code>full</code>, profile <code>contained</code>; its
+<code>start_session</code> at <code>full</code> asking <code>open</code> started with
+<code>--dangerously-skip-permissions</code>, <code>contained</code> given and said, the deny rules and both keys in its
+settings; a second start at <code>auto</code>, <code>readonly</code>; the cap <code>config</code> refused.</p>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th class="num">Tests</th><th>Result</th></tr>
+<tr><td><code>tests/python/test_launch.py</code> (new)</td><td class="num">9</td><td>passed</td></tr>
+<tr><td>Full suite, without the panel's library (Python 3.12.3)</td><td class="num">205</td><td>all passed, 30 skipped</td></tr>
+<tr><td>Full suite, with it (Textual 8.2.8)</td><td class="num">205</td><td>all passed, 7 skipped</td></tr>
+</table></div>
+
+<h2>What is left</h2>
+<ul>
+<li>The owner's acceptance of Loops 004 to 007, and of this loop's proposals (two keys for <code>full</code>,
+<code>contained</code> by default).</li>
+<li>A real session at <code>full</code> under an ordinary user, and the sandbox where its two programs exist.</li>
+<li>The ask level's flag value <code>default</code> is not among 2.1.357's listed choices (<code>manual</code> is): to
+check with a real start.</li>
+<li>Push and merge per client; a level that never asks; the memory's owner token; M14 to M16.</li>
+</ul>
+
+<h2>Next</h2>
+<p>The lab sets <code>MANAGER_CLIENT_FULL=on</code> once its agents run as an ordinary user, the cap and the access of
+its client, and shows <code>applies</code> in the tunnel's form.</p>
+</main>
+</body>
+</html>

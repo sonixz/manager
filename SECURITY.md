@@ -100,6 +100,11 @@ Listed so that nobody is surprised.
   keeps it there. A token with fewer scopes (`repo`, `admin:public_key`) limits what a leak opens.
 - **A deploy key with write access lets a session push to that repository whatever its git rights:** the deny rules on
   `git push` meet Claude Code's own tools only. That is why the policy gives read-only keys by default.
+- **`full` for a client's sessions** (since 0.7.0, only with `MANAGER_CLIENT_FULL=on` and the owner's cap `full`):
+  nothing is asked, so whatever the agent decides runs, within the deny rules and the `contained` keys, which Claude
+  Code applies in every mode. Neither stops a script the agent writes: only the sandbox (`sandbox` in the profile) or
+  the operating system's permissions do. Turn it on only on a machine made to be a sandbox, with no key of yours on
+  it that a session should not reach.
 - **A client's sessions may not push or merge by default** (`MANAGER_CLIENT_GIT=off`): that is a deny rule given to
   Claude Code, which a script run by the agent does not meet; Codex gets no such rule.
 - **Plain HTTP and one owner token.** No TLS, no limit on failed attempts. Request bodies are capped at 1 MB.

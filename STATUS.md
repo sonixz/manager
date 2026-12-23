@@ -1,11 +1,11 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 006, 2026-12-23 (Loops 004,
-005 and 006 not accepted by the owner yet; 005 and 006 are on the branch only, not pushed).
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 007, 2026-12-23 (Loops 004
+to 007 not accepted by the owner yet; 005, 006 and 007 are on the branch only, not pushed).
 
 ## In one line
 
-Version 0.6.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.7.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -19,9 +19,36 @@ Since this loop:
   call takes up again after a failure;
 - revoked clients are listed on demand and can be removed (M12); a `settings` table keeps the owner's policy.
 
+Since Loop 007 (0.7.0), a client's sessions have launch parameters: the level `full` where the engine's
+`MANAGER_CLIENT_FULL` says the machine is a sandbox and the owner gave that cap, a file access (`contained` by
+default) and the sandbox as the floor of every session it starts, and `applies` in the owner's API (M13).
+
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 007
+
+Step B of the hosted lab's harness map, relayed on 2026-12-23 (evening). The run is
+[docs/run-loop-007.md](docs/run-loop-007.md); the tests are `tests/python/test_launch.py`.
+
+| What | How it was verified |
+|---|---|
+| With `MANAGER_CLIENT_FULL` off, the cap `full` is refused on make and on set, and so is a profile level `full`; a start asking `full` gets the cap and a note | `test_launch.py` |
+| With it on, a client at cap `full` starts a session at `full` (`--dangerously-skip-permissions`), and its settings still hold the deny rules and the `contained` keys; a client at cap `auto` asking `full` gets `auto` and a note | `test_launch.py`, the run |
+| As root, a Claude Code session asking `full` gets `auto` and says why; Codex gets `full` | `test_launch.py` (root simulated) |
+| A stored `full` with the setting turned off reads `auto` with a note, gives `auto`, is kept through an edit, and is `full` again when the setting is on | `test_launch.py` |
+| The profile's access is `contained` by default; `open` asked gives `contained` and a note; `readonly` adds a refusal of edits in the folder; a child is never less restricted; the owner opens it; a wrong value is refused | `test_launch.py`, the run |
+| A profile with the sandbox refuses a start where it cannot run, before anything is made; where it runs, every session has it (`failIfUnavailable`, no command outside it) even when the call says `false`; Codex is refused; a call may ask for it | `test_launch.py` (the sandbox's presence simulated) |
+| `GET /mcp-clients`, `GET /mcp-clients/<id>` and `my_profile` say the same `applies`, with names and no path | `test_launch.py`, the run |
+| `MANAGER_CLIENT_FULL` is off by default, read, and a wrong value names it | `test_launch.py` |
+
+Tests: 205, offline (9 new). Full runs on Python 3.12.3, after the last change to the code:
+- without the panel's library: 205 run, all passed, 30 skipped;
+- with it (Textual 8.2.8): 205 run, all passed, 7 skipped.
+
+Lint (`ruff check`), format of the new test file, `mypy` (32 files): clean. `tools/check_public.py` on a copy of the files: the same two findings as Loop 006, in
+`loops/006-mission.md` as saved; nothing in Loop 007's files.
 
 ## Verified in Loop 006
 
