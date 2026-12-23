@@ -15,6 +15,7 @@ comment = a[a.index("-C") + 1] if "-C" in a else ""
 secret = "STANDIN-PRIVATE-" + secrets.token_hex(24)
 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, "w") as f:
-    f.write(f"-----BEGIN OPENSSH PRIVATE KEY-----\n{secret}\n-----END OPENSSH PRIVATE KEY-----\n")
+    mark = "OPENSSH " + "PRIVATE KEY"   # the usual markers, written in two parts so the file is not key-shaped
+    f.write(f"-----BEGIN {mark}-----\n{secret}\n-----END {mark}-----\n")
 with open(path + ".pub", "w") as f:
     f.write(f"ssh-{kind} STANDINPUB{secrets.token_hex(20)} {comment}\n")

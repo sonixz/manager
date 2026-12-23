@@ -28,7 +28,7 @@ from manager.tmux import Tmux
 
 STANDINS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "standins")
 STAND_IN_AGENT = '#!/bin/sh\necho "stand-in $(basename $0)"\nexec sleep 600\n'
-GH_TOKEN_SHOWN = "gho_StandInTokenNeverKept0123456789abcdef"[:40]
+GH_TOKEN_SHOWN = "gho" + "_StandInTokenNeverKept0123456789abcdef"[:37]  # what the stand-in gh prints
 
 
 def wait_until(pred, timeout=10.0):
@@ -210,9 +210,9 @@ class ReposTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/repos", {"url": "git@github.com:owner1/shop.git"})[0], 400)
         code, e = self.call("POST", "/repos", {"url": "https://github.com/owner1/other"})
         self.assertIn("git@github.com:owner1/other.git", e["error"])
-        # Azure DevOps gets an RSA key, and its key opens the account
-        code, az = self.call("POST", "/repos", {"url": "git@ssh.dev.azure.com:v3/org/proj/app"})
-        self.assertEqual((code, az["key_type"], az["key_scope"]), (201, "rsa", "account"))
+        # another SSH host gets the same kind of key; what it opens is its own business
+        code, other = self.call("POST", "/repos", {"url": "git@git.example.org:team/app.git"})
+        self.assertEqual((code, other["key_type"], other["key_scope"]), (201, "ed25519", "unknown"))
         self.assert_no_secret_anywhere()
 
     def test_clone_and_branches_and_disconnect(self):

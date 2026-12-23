@@ -1045,7 +1045,7 @@ class Sessions:
         except OSError:
             pass
 
-    # ---------------------------------------------------------------- Loop 004: clients from outside (ChatGPT…)
+    # ---------------------------------------------------------------- Loop 004: clients from outside (an assistant through a tunnel)
     # Carried from agent-manager-gd's engine/sessions.py at a268bea (client_view, client_screen, client_text,
     # client_start, client_owns, client_reaches, stoppable_by, _stop_recorded, stop_by, _stopped_info, _clear_stop),
     # cut: no loans, no experts, no Second Brain, no repositories (« places » instead), no cloud machines.

@@ -7,11 +7,9 @@ The owner gives a repository's SSH address; the engine makes a key for that repo
 host, checks it (`git ls-remote` with that key only) and gives it to the sessions working in that repository's folder
 (GIT_SSH_COMMAND names the key's path, never its content).
 
-What the key opens depends on the host, and the answer says which:
-- GitHub: a deploy key opens one repository; « write » lets a session push.
-- Azure DevOps has no key per repository: the key goes on the user's profile and opens everything that account
-  reaches; it takes RSA keys only, so the key made for it is RSA 3072.
-- Any other SSH git host: an ed25519 key; what it opens is that host's business.
+What the key opens depends on the host, and the answer says which: on GitHub a deploy key opens one repository
+(« write » lets a session push); any other SSH git host gets the same ed25519 key, and what it opens is that host's
+business. The source's special case for a host that puts keys on an account is left out: the engine names no vendor.
 """
 
 from __future__ import annotations
@@ -28,9 +26,7 @@ from contextlib import closing
 from urllib.parse import unquote
 
 SSH_URL = re.compile(r"^(?:ssh://)?(?:[\w.-]+@)?([\w.-]+)[:/]([\w.%-]+(?:/[\w.%-]+)*)/?$")
-AZURE_HOSTS = ("ssh.dev.azure.com", "vs-ssh.visualstudio.com")
 GITHUB_EXAMPLE = "git@github.com:owner/repo.git"
-AZURE_EXAMPLE = "git@ssh.dev.azure.com:v3/organization/project/repository"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS repos (
     id TEXT PRIMARY KEY,
@@ -50,21 +46,15 @@ CREATE TABLE IF NOT EXISTS repos (
 
 
 def host_kind(host: str) -> str:
-    """github, azure or other: what decides the key's type, what it opens and the words shown."""
-    h = host.lower()
-    if h == "github.com":
-        return "github"
-    return "azure" if h in AZURE_HOSTS else "other"
+    """github or other: what decides what the key opens and the words shown."""
+    return "github" if host.lower() == "github.com" else "other"
 
 
 def ssh_form(url: str) -> str:
-    """The SSH address of a repository given by its web address, for the two hosts whose shape is known; "" otherwise."""
+    """The SSH address of a GitHub repository given by its web address; "" otherwise."""
     m = re.match(r"^https?://(?:[^@/]+@)?github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url)
     if m:
         return f"git@github.com:{m.group(1)}/{m.group(2)}.git"
-    m = re.match(r"^https?://(?:[^@/]+@)?dev\.azure\.com/([\w.%-]+)/([\w.%-]+)/_git/([\w.%-]+)/?$", url)
-    if m:
-        return f"git@ssh.dev.azure.com:v3/{m.group(1)}/{m.group(2)}/{m.group(3)}"
     return ""
 
 
@@ -73,17 +63,11 @@ def parse_url(url: str) -> tuple[str, str]:
     url = url.strip()
     if url.startswith(("http://", "https://")):
         known = ssh_form(url)
-        raise ValueError(
-            f"use the SSH address, not https: {known or GITHUB_EXAMPLE}"
-            + ("" if known else f" (Azure DevOps: {AZURE_EXAMPLE})")
-            + ". The key works over SSH"
-        )
+        raise ValueError(f"use the SSH address, not https: {known or GITHUB_EXAMPLE}. The key works over SSH")
     m = SSH_URL.match(url)
     if not m or url.startswith("-") or ("/" not in m.group(2) and m.group(1) in ("github.com", "gitlab.com", "bitbucket.org")):
-        raise ValueError(f"an SSH address like {GITHUB_EXAMPLE}, or for Azure DevOps {AZURE_EXAMPLE}")
+        raise ValueError(f"an SSH address like {GITHUB_EXAMPLE}")
     host, path = m.group(1), m.group(2).removesuffix(".git")
-    if host_kind(host) == "azure" and not re.match(r"^v3/[^/]+/[^/]+/[^/]+$", path):
-        raise ValueError(f"an Azure DevOps SSH address like {AZURE_EXAMPLE}")
     return host, path
 
 
@@ -113,19 +97,13 @@ class Repos:
         return db
 
     # ---------------------------------------------------------------- keys
-    @staticmethod
-    def key_type_for(host: str) -> str:
-        return "rsa" if host_kind(host) == "azure" else "ed25519"
-
     def key_path(self, rid: str) -> str:
-        folder = os.path.join(self.keys, rid)
-        rsa = os.path.join(folder, "id_rsa")
-        return rsa if os.path.exists(rsa) else os.path.join(folder, "id_ed25519")
+        return os.path.join(self.keys, rid, "id_ed25519")
 
     def known_hosts(self) -> str:
         return os.path.join(self.keys, "known_hosts")
 
-    def _make_key(self, rid: str, name: str, kind: str = "ed25519") -> str:
+    def _make_key(self, rid: str, name: str) -> str:
         """A new key pair for this repository only (ssh-keygen on the PATH); its fingerprint."""
         if not re.match(r"^[0-9a-f]{8}$", rid):
             raise ValueError("a repository id")
@@ -134,11 +112,10 @@ class Repos:
         folder = os.path.join(self.keys, rid)
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder, mode=0o700)
-        path = os.path.join(folder, "id_rsa" if kind == "rsa" else "id_ed25519")
-        how = ["-t", "rsa", "-b", "3072"] if kind == "rsa" else ["-t", "ed25519"]
+        path = os.path.join(folder, "id_ed25519")
         label = re.sub(r"[^\w.-]", "-", name)[:40]
         out = subprocess.run(
-            ["ssh-keygen", "-q", *how, "-N", "", "-C", f"manager:{label}", "-f", path],
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"manager:{label}", "-f", path],
             capture_output=True,
             text=True,
             timeout=60,
@@ -262,8 +239,8 @@ class Repos:
         name = (name or unquote(path.rsplit("/", 1)[-1])).strip()[:60]
         if not name:
             raise ValueError("a name for the repository")
-        kind = self.key_type_for(host)
-        fp = self._make_key(rid, name, kind)
+        kind = "ed25519"
+        fp = self._make_key(rid, name)
         try:
             with closing(self._db()) as db, db:
                 now = time.time()
@@ -297,7 +274,7 @@ class Repos:
         r["host"] = host
         r["host_kind"] = kind
         r["owner_repo"] = path if kind == "github" else ""
-        r["key_scope"] = {"github": "repository", "azure": "account"}.get(kind, "unknown")
+        r["key_scope"] = "repository" if kind == "github" else "unknown"
         r["key_page"] = f"https://github.com/{path}/settings/keys/new" if kind == "github" else ""
         r["public_key"] = self.public_key(r["id"]) if os.path.exists(self.key_path(r["id"]) + ".pub") else ""
         r["cloned"] = bool(r["local_path"]) and os.path.exists(os.path.join(r["local_path"], ".git"))
@@ -314,16 +291,12 @@ class Repos:
     @staticmethod
     def _hint(kind: str, err: str) -> str:
         low = err.lower()
-        if kind == "azure":
-            if "expired" in low:
-                return "this key has expired on Azure DevOps: rotate it, then add the new one to the profile"
-            if "permission denied" in low or "publickey" in low:
-                return (
-                    "the key is not on the Azure DevOps profile yet (User settings › SSH public keys): add it, then check again"
-                )
-            return err[-300:]
         if "permission denied" in low or "publickey" in low or "not found" in low:
-            return "the key is not on the repository yet: add it as a deploy key, then check again"
+            return (
+                "the key is not on the repository yet: add it as a deploy key, then check again"
+                if kind == "github"
+                else "the host does not accept the key yet: add it there, then check again"
+            )
         return err[-300:]
 
     def check(self, rid: str, strict: bool = False) -> dict:
@@ -350,8 +323,8 @@ class Repos:
     def rotate(self, rid: str) -> dict:
         r = self.get(rid)
         old = r["fingerprint"]
-        fp = self._make_key(rid, r["name"], self.key_type_for(r["host"]))
-        where = "on the Azure DevOps profile" if r["host_kind"] == "azure" else "on the repository"
+        fp = self._make_key(rid, r["name"])
+        where = "on the repository" if r["host_kind"] == "github" else "on the host"
         self._set(
             rid,
             fingerprint=fp,
@@ -366,7 +339,7 @@ class Repos:
         shutil.rmtree(os.path.join(self.keys, rid), ignore_errors=True)
         with closing(self._db()) as db, db:
             db.execute("DELETE FROM repos WHERE id = ?", (rid,))
-        where = "from the Azure DevOps profile" if r["host_kind"] == "azure" else "on the repository"
+        where = "on the repository" if r["host_kind"] == "github" else "on the host"
         return {"disconnected": rid, "reminder": f"delete the key {r['fingerprint']} {where} too; its folder is kept"}
 
     def clone(self, rid: str, path: str = "") -> dict:

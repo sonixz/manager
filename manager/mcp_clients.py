@@ -2,7 +2,7 @@
 a268bea (MIT, same owner), cut to what Loop 004 needs: no loans of sessions, no experts, no Second Brain. Places are folders the owner names
 for a client; Loop 006 adds repositories ticked for it and provisioning when its profile allows it.
 
-A client (ChatGPT, through its vendor's tunnel, for one) is made by the owner. It gets its own token, written in
+A client (an assistant outside the machine, through a tunnel that starts a command, for one) is made by the owner. It gets its own token, written in
 <home>/mcp-clients/<id>.token (0600, folder 0700) for the command that starts the MCP server
 (`mcp_agents.py --client <id>`); the engine keeps only its SHA-256. With that token the engine answers only the
 /client routes, and only those its level allows; the engine's own token never leaves the machine's files.
