@@ -10,7 +10,7 @@ agent start and steer agents of its own,** and a panel in the terminal to see an
 [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md)
 
 manAIger is the engine of Agent Manager GD, a desktop app, extracted into a repository of its own. It is young:
-version 0.4.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
+version 0.5.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
 - the sessions as a narrow tree on the left;
 - the selected session on the right, as its real terminal: what you type there reaches the agent;
 - one key, Ctrl+Space, moves between the two.
@@ -18,7 +18,8 @@ version 0.4.0. Its window is **a panel in the terminal**, `manager panel`, laid 
 One command is enough: when no engine runs, the panel starts one in the background. Everything else goes through its
 HTTP API, with `curl` or your own client. Since 0.4.0 an assistant outside the machine (ChatGPT, through its vendor's
 tunnel, which starts a command) can be given a client of its own, with a level, and drive sessions through MCP:
-[below](#a-client-from-outside).
+[below](#a-client-from-outside). Since 0.5.0, when you name an archivist (a memory with an MCP server), each Claude
+Code or Codex session gets an access of its own to it: [below](#each-session-its-own-access-to-the-memory).
 
 ![The panel: the tree on the left; on the right a real Claude Code session asks before writing a file, and the answer is typed there](devlog/img/loop-003-b-approval.png)
 
@@ -30,14 +31,16 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   records in SQLite; their state from the agents' own hooks; a local HTTP API for everything done to a session; an
   MCP server with eight tools, through which an agent starts children, writes to them and stops them; a token per
   session, checked by the engine; clients from outside, each with its own token and a level, through the same MCP
-  program; a record of every stop; the panel in the terminal.
-- **How it was checked:** 172 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
+  program; a record of every stop; each session's own access to the memory (an archivist); the panel in the
+  terminal.
+- **How it was checked:** 184 tests, offline (Python 3.12 for 0.5.0; 3.13 in earlier loops), with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
   ([docs/run-loop-002a.md](docs/run-loop-002a.md)), and in two panes, with vim and with a real Claude Code session
   answered in its own pane ([docs/run-loop-003.md](docs/run-loop-003.md)); a client's command run as a tunnel runs
-  it, against an engine with a stand-in agent ([docs/run-loop-004.md](docs/run-loop-004.md)); one real Claude Code session that listed the sessions, started a
+  it, against an engine with a stand-in agent ([docs/run-loop-004.md](docs/run-loop-004.md)); sessions given their own
+  access by a real archivist, a child's proposal filed in its own name ([docs/run-loop-005.md](docs/run-loop-005.md)); one real Claude Code session that listed the sessions, started a
   shell child and wrote to it, and was refused by the engine on a session not its own
   ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)). The engine and the panel also started on Python 3.14
   on another machine; the tests run on 3.14 in CI only.
@@ -90,6 +93,34 @@ places and profile (`level`, `remote`); `POST /mcp-clients/<id>/revoke` deletes 
 session was doing and its last screen. The session shows `stopped` until it starts again; `GET
 /sessions/<id>/final` gives the last screen to the owner. The owner's `POST /sessions/<id>/stop` takes `reason` and
 `descendants`: `leave` (the sessions under it keep running, as before), `refuse` or `cascade`.
+
+## Each session its own access to the memory
+
+An archivist is a memory with an MCP server and routes to make and revoke accesses (`POST /mcp/clients`, `DELETE
+/mcp/clients/<id>`). Name one, and the file that holds its owner token:
+
+```bash
+MANAGER_MEMORY_URL=http://127.0.0.1:8770 MANAGER_MEMORY_TOKEN_FILE=/path/to/archivist_token manager serve
+```
+
+- **At each launch** of a Claude Code or Codex session (started by you, by an agent, by a client; restarted, resumed,
+  forked) the engine makes sure it has an access of its own: it asks the archivist for one, named after the session
+  and where it comes from (`manager · Lead › Helper #be560e`), at the level `MANAGER_MEMORY_LEVEL` (`propose_items`
+  by default: read, search, propose new items that wait for you).
+- **The session reaches the memory through a relay** (`manager/memory_relay.py`, stdio) that its MCP configuration
+  names, with the archivist's address and the session's token file (`<home>/memory/<id>.token`, 0600). The
+  configuration, the command line and the environment hold no token.
+- **A child has its own:** what it proposes carries its own access; removing its parent takes back the parent's only.
+- **Archive and remove take it back** (`DELETE /mcp/clients/<id>`) and delete the file; a session brought back from the
+  archive gets a new one. A stop keeps it.
+- **A start never waits on the memory** more than a few seconds: with the archivist down, slow or refusing, the session
+  starts without it, and its record says why (`"memory": {"given": false, "note": "not given: …"}`).
+- **You may start one without it:** `"memory": false` in `POST /sessions`; its children and forks follow.
+- **Never given to a session:** the archivist's owner token. Claude Code sessions are denied reading its file and the
+  folder of the sessions' tokens.
+
+`GET /tree` says whether the memory is on (address, level, name; never the token) and the limits the engine applies to
+the sessions agents open (`limits`).
 
 ## First steps on a fresh machine
 
@@ -254,6 +285,8 @@ tmux -L manaiger attach -t am_<id>        # the session's terminal, from a termi
   session you started (recorded), restart an ended session.
 - **Clients from outside** (since 0.4.0): the same program started with `--client <id>`, a token of their own, two
   levels; see [A client from outside](#a-client-from-outside).
+- **The memory** (since 0.5.0): each Claude Code or Codex session's own access to an archivist, made at its launch and
+  taken back at its archive or removal; see [above](#each-session-its-own-access-to-the-memory).
 - **A token per session:** a session's program gets a token of its own, never the engine's. With it, an agent may
   look at every session, start children, write to its own children and bring back an ended session; the engine
   refuses the rest, whatever the client says.
@@ -301,6 +334,10 @@ Environment variables only, all optional, checked at start. [`.env.example`](.en
 | `MANAGER_CLAUDE_DIR`, `MANAGER_CODEX_DIR` | the tools' own log folders | where token usage is read |
 | `MANAGER_CLIENT_MAX_RUNNING` | `2` | sessions a client from outside may have running at once, its own and those started under them; `0`: no limit |
 | `MANAGER_CLIENT_GIT` | `off` | `on`: a client's sessions may `git push`, merge and rebase by default; `off`: not until the owner allows it for a session (`POST /sessions/<id>/permissions`) |
+| `MANAGER_MEMORY_URL` | empty (no memory) | the archivist's address (`http://host:port`); set, each Claude Code or Codex session gets an access of its own |
+| `MANAGER_MEMORY_TOKEN_FILE` | none (needed with the address) | an absolute path: the file holding the archivist's owner token; read at each call, never given to a session |
+| `MANAGER_MEMORY_LEVEL` | `propose_items` | a session's level in the memory: `read`, `propose_items` or `propose_changes` |
+| `MANAGER_MEMORY_NAME` | `memory` | the memory's server name, as an agent sees it (its tools are `mcp__<name>__…`) |
 
 Inside a session it started, the engine sets `MANAGER_SESSION`, `MANAGER_SESSION_TOKEN`, `MANAGER_HOME` and
 `MANAGER_PORT`. The older names `AGMGD_*` are still read when the `MANAGER_*` one is not set, except inside a session
@@ -327,7 +364,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 172 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 184 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 
@@ -342,7 +379,7 @@ pictures of the panel are made by `tools/panel_screenshots.py`.
 [BACKLOG.md](BACKLOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
 [LOOP.md](LOOP.md) (the way of working, in loops) · [devlog/](devlog/index.html) (one page per loop) ·
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · runs: [the panel in a real
-terminal](docs/panel-run-loop-002.md), [one terminal](docs/run-loop-002a.md), [two panes](docs/run-loop-003.md), [a client from outside](docs/run-loop-004.md), [the study of the panel](docs/panel-and-agent-manager-gd.md), [a real Claude Code session](docs/real-agent-loop-002.md)
+terminal](docs/panel-run-loop-002.md), [one terminal](docs/run-loop-002a.md), [two panes](docs/run-loop-003.md), [a client from outside](docs/run-loop-004.md), [the memory, per session](docs/run-loop-005.md), [the study of the panel](docs/panel-and-agent-manager-gd.md), [a real Claude Code session](docs/real-agent-loop-002.md)
 
 manAIger has a sibling: [AIrchivist](https://github.com/sonixz/archivist), the knowledge engine of Second Brain GD,
 extracted the same way.

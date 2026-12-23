@@ -109,7 +109,7 @@
 <main id="top">
 
 <div class="wrap hero">
-  <p class="eyebrow">Open source · local · version 0.4.0</p>
+  <p class="eyebrow">Open source · local · version 0.5.0</p>
   <h1>Your coding agents, in a tmux server of their own.</h1>
   <p class="lede">manAIger runs Claude Code, Codex and shell sessions on your machine, keeps them alive when you close
   the terminal, tells you which one works, waits or is done, and lets an agent hand work to agents of its own,
@@ -123,7 +123,7 @@
     <li>Linux and WSL</li>
     <li>A panel in the terminal, in two panes</li>
     <li>Engine: Python standard library only</li>
-    <li>172 tests, offline</li>
+    <li>184 tests, offline</li>
     <li>MIT</li>
   </ul>
 </div>
@@ -154,6 +154,11 @@
         <h3>An assistant from outside</h3>
         <p>An assistant you talk to elsewhere can be given a client: a token of its own, a level (read or drive),
         folders it may start sessions in, and a limit. A tunnel starts its command; no key crosses it.</p>
+      </li>
+      <li>
+        <h3>The memory, per session</h3>
+        <p>Name an archivist, and each Claude Code or Codex session gets an access of its own to it at its start,
+        taken back when it is archived or removed. A child has its own; no session ever holds the memory's owner key.</p>
       </li>
       <li>
         <h3>Rules the engine keeps</h3>
@@ -235,6 +240,7 @@
           <li>Offer agents an <strong>MCP server</strong> with eight tools, and check every call they make with
           their own session's token; give an assistant outside a <strong>client</strong> of its own, with a level.</li>
           <li><strong>Record every stop</strong>: who, when, why, and what the session was doing.</li>
+          <li>Give each session <strong>its own access to the memory</strong> (an archivist), and take it back.</li>
           <li>Read <strong>token usage</strong> from the tools' own logs, and memory and processor from
           <code>/proc</code>.</li>
           <li>Say <strong>what is missing</strong>: a tool that is not installed is refused before any session is

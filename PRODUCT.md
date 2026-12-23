@@ -11,6 +11,8 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
   gets everything the owner has.
 - An assistant the owner speaks to elsewhere (by voice, on a phone) cannot reach the sessions on the machine at all,
   unless it is given the owner's own key.
+- An agent started by the manager does not see the owner's memory, or sees it only through its parent's access: what
+  it files carries its parent's name, and taking the parent away cuts the whole family.
 - **Assumption:** the people who feel this most run Claude Code and Codex side by side on one Linux or WSL machine.
 
 ## Users
@@ -22,6 +24,7 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | An agent in a session | lists sessions, starts children, writes to them, waits for them, through the `manager` MCP server | Loop 001 |
 | A client program (the panel is the first; maybe the Godot app later) | calls the local API with the owner's token | the panel since Loop 002 |
 | A real Claude Code session | listed, started a shell child, wrote to it, was refused on a stranger | tried once, Loop 002 ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)) |
+| An agent with the memory | searches the owner's memory and proposes items to it, under an access of its own session, through the server the engine gives it | Loop 005, with a real archivist and stand-in agents ([docs/run-loop-005.md](docs/run-loop-005.md)) |
 | An assistant outside the machine (ChatGPT through its vendor's tunnel) | a client the owner made: at level read it looks; at level drive it starts Claude Code or Codex in the places named for it, with a first message, writes to them, waits, stops them | Loop 004, with a stand-in agent and no real tunnel ([docs/run-loop-004.md](docs/run-loop-004.md)) |
 
 ## Value
@@ -31,6 +34,8 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
   wrap-up, archive.
 - An assistant outside the machine that drives sessions with a key of its own, a level, places and limits the owner
   set, and that the owner revokes in one request.
+- Every agent with the owner's memory, under its own name, given and taken back by the engine, without ever holding
+  the memory's owner key.
 - Agents that delegate within limits the engine enforces: a child never above its parent's level or file access, at
   most two levels deep and four running under one root, and a session's token writes only to its own children.
 
@@ -86,6 +91,14 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
   waits for and stops only its own sessions; each refusal says why and what would allow it (tests, and the run in
   docs/run-loop-004.md).
 - Every stop (the owner's, an agent's, a client's) leaves who, when and why on the session until it starts again.
+
+## Measurable goals (Loop 005)
+
+- With an archivist named in two settings, every Claude Code or Codex session started by anyone has the memory at its
+  start under an access of its own, and a child's proposal is filed under the child's access (the run).
+- Removing or archiving a session takes back its access, and only its own (tests, the run).
+- A start never waits more than 5 s on the memory; without it the session starts and says why.
+- The archivist's owner token is found in no session's file, command line or environment (tests).
 
 ## User journey
 

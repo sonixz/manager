@@ -33,7 +33,8 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
 - Carried modules (`api.py`, `sessions.py`, `store.py`, `tmux.py`, `hook.py`, `mcp_agents.py`, `review.py`,
   `usage.py`, `host.py`, `host_history.py`, and since Loop 004 `mcp_clients.py`, from the source at `a268bea`) keep the
   source's layout and long lines; change them by whole methods.
-  New modules (`config.py`, `tokens.py`, `client.py`, `__main__.py`, `panel/`, `tools/`) are `ruff format`ted and
+  New modules (`config.py`, `tokens.py`, `client.py`, `__main__.py`, `memory.py`, `memory_relay.py`, `panel/`,
+  `tools/`) are `ruff format`ted and
   type-checked.
 - Only `manager/panel/app.py` and `manager/panel/tree.py` import Textual (`tests/python/test_panel_command.py`); the
   panel talks to the engine through `manager/client.py`, never by importing the engine's modules.
@@ -49,4 +50,7 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
   test in `tests/python/test_tokens.py`.
 - A client's token opens only `api.py`'s `_client` routes (`/client/…`), by level; a new one needs a test in
   `tests/python/test_clients.py`. A client never gets a folder path, a command, a tmux name or a token in an answer.
+- The archivist's owner token (`MANAGER_MEMORY_TOKEN_FILE`) is read by `memory.py` only, at each call, and never
+  written, logged or put in a session's configuration, command line or environment; a session's memory token lives in
+  `<home>/memory/` only. A change there needs a test in `tests/python/test_memory.py`.
 - English everywhere; no owner quotes or machine paths in code (`tools/check_public.py`).

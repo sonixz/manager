@@ -1,15 +1,15 @@
 # ARCHITECTURE · manAIger
 
-How manAIger is built: the engine of Loop 001, the panel of Loops 002 and 003, and the clients from outside of
-Loop 004. Every fact here was checked in the code of
+How manAIger is built: the engine of Loop 001, the panel of Loops 002 and 003, the clients from outside of
+Loop 004, and each session's own access to the memory of Loop 005. Every fact here was checked in the code of
 this repository (package `manager/`); the decisions it rests on are told in the devlog
 ([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html),
-[Loop 004](devlog/loop-004.html)).
+[Loop 004](devlog/loop-004.html), [Loop 005](devlog/loop-005.html)).
 
 ## System context
 
 **Diagram: the engine, who talks to it, and the trust boundaries.** Scope: one Linux or WSL machine, Loops 001 to
-004. Last reviewed: 2026-12-23.
+005. Last reviewed: 2026-12-23.
 
 ```mermaid
 flowchart LR
@@ -23,12 +23,14 @@ flowchart LR
     Agents["Sessions am_id<br/>shell · claude · codex"]
     MCP["manager MCP server<br/>stdio, one per agent"]
     ClientMCP["manager MCP server, --client id<br/>stdio, started by the tunnel's client"]
+    Relay["memory relay<br/>stdio, one per agent, its own token file"]
     Data["Data folder<br/>token · SQLite · state · per-launch files"]
     Logs["The agents' own logs<br/>read for token usage"]
     Proc["/proc<br/>host figures"]
   end
   Providers["Model providers<br/>through the agents' own logins"]
   Assistant["An assistant outside<br/>(ChatGPT), through its vendor's tunnel"]
+  Archivist["The archivist (optional)<br/>the memory, its own MCP server"]
 
   Owner -- "HTTP + full token" --> API
   Owner --> Panel
@@ -44,6 +46,8 @@ flowchart LR
   Assistant -- "the tunnel: JSON-RPC, no token" --> ClientMCP
   ClientMCP -- "reads its token file" --> Data
   ClientMCP -- "HTTP + the client's token, /client only" --> API
+  API -- "make, revoke an access (owner token file)" --> Archivist
+  Agents -- "stdio" --> Relay -- "HTTP /mcp + the session's own token" --> Archivist
 ```
 
 What it shows: the engine is one process that listens on 127.0.0.1 and drives a tmux server of its own; agents run
@@ -54,12 +58,14 @@ the only thing that separates the owner's rights from a session's, and a process
 files in the data folder (see Constraints). Since Loop 004 a third kind of caller exists: a client from outside,
 whose MCP process is started on this machine by a tunnel's client, reads that client's token from a file and calls
 the engine on 127.0.0.1 under `/client` only. The tunnel carries the MCP conversation, never the engine's HTTP nor a
-token. What is left out: the parts that stay in Agent Manager GD (window, cloud machines, repositories, the Brain)
-and the tunnel's own program (the vendor's).
+token. Since Loop 005 the engine may also call an archivist, when the owner names one: it makes an access for each
+Claude Code or Codex session and revokes it, with the archivist's owner token read from the owner's file; each agent
+reaches the memory through a relay of its own that holds only its session's token. What is left out: the parts that
+stay in Agent Manager GD (window, cloud machines, repositories) and the tunnel's own program (the vendor's).
 
 ## Components and data flow
 
-**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 to 004. Last
+**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 to 005. Last
 reviewed: 2026-12-23.
 
 ```mermaid
@@ -74,6 +80,8 @@ flowchart TB
   Hook["hook.py<br/>state/id.json"]
   MCP["mcp_agents.py<br/>eight tools for agents;<br/>--client id: three or eight for a client"]
   Clients["mcp_clients.py<br/>clients, levels, places, mask"]
+  Memory["memory.py<br/>an access per session, made and revoked"]
+  Relay["memory_relay.py<br/>stdio to the archivist, per session"]
   Extra["review.py · usage.py ·<br/>host.py · host_history.py"]
   Client["client.py<br/>the API over HTTP"]
   Engine["engine.py<br/>record, status, start, stop"]
@@ -85,6 +93,8 @@ flowchart TB
   API --> Tokens
   API --> Clients
   Sessions --> Clients
+  Sessions --> Memory
+  Relay -. "reads memory/id.token" .-> Memory
   Sessions --> Store
   Sessions --> Tokens
   Sessions --> Tmux
@@ -102,11 +112,13 @@ flowchart TB
 | `api.py` | one `ThreadingHTTPServer` on 127.0.0.1; JSON in and out; bodies capped at 1 MB; `/health` without a token; the owner's routes with the full token; a short list of routes with a session's token | `runtime/api_token` (0600, made once) |
 | `sessions.py` | everything done to a session; children capped at their parent's level and file access, two levels deep, four running per root; since Loop 004 a client's start, view and screen, and the recorded stop (`stop_by`, the owner's `stop`) with what the session was doing | `sessions/<id>/` (Claude Code settings, MCP config, permissions log, summaries) |
 | `tokens.py` | a token per session, made with its tmux session, revoked at archive and removal | table `session_tokens` (SHA-256 digests only) |
-| `store.py` | session records, conversations, summaries, comments, groups; columns added in place, as in the source (Loop 004: `client`, `stopped_at`, `stopped_by`, `stopped_by_name`, `stop_reason`, `final_state`, the source's own names) | `data/sessions.sqlite3` |
+| `store.py` | session records, conversations, summaries, comments, groups; columns added in place, as in the source (Loop 004: `client`, `stopped_at`, `stopped_by`, `stopped_by_name`, `stop_reason`, `final_state`, the source's own names; Loop 005: `memory`, `memory_note`, and the source's `brain_client` used for the access's id) | `data/sessions.sqlite3` |
 | `tmux.py`, `tmux.conf` | the private server by socket name, sessions `am_<id>`, `TMUX` removed from its environment | the tmux socket |
 | `hook.py` | called by the agent CLIs; writes the last event of a session; standalone, always exits 0 | `state/<id>.json` |
 | `mcp_agents.py` | the MCP server agents get (stdio, protocol 2025-06-18, server name `manager`); with `--client <id>` the outside face for a client, its tools listed by its level | nothing; an agent's reads `MANAGER_SESSION_TOKEN`, a client's reads `mcp-clients/<id>.token` |
 | `mcp_clients.py` | clients from outside (carried from the source at `a268bea`): made, changed and revoked by the owner; level read or drive, cap, places, profile; authentication by digest; `mask()` for what a client reads | table `mcp_clients` (SHA-256 digests only); `mcp-clients/<id>.token` (0600, folder 0700) |
+| `memory.py` | Loop 005: the archivist's routes for accesses (`POST /mcp/clients`, `DELETE /mcp/clients/<id>`) with its owner token read from `MANAGER_MEMORY_TOKEN_FILE` at each call; a timeout of 5 s; the server a session is given | `memory/<id>.token` (0600, folder 0700); the access's id in the session's record (`brain_client`) |
+| `memory_relay.py` | the memory's MCP server as a session sees it: stdio, each message posted to the archivist's `/mcp` with the session's token, read from its file at each message | nothing |
 | `review.py`, `usage.py`, `host.py`, `host_history.py` | diffs and review comments; tokens from the agents' own logs; memory and processor from `/proc` | `data/host_history.sqlite3` |
 | `engine.py` | the engine as a process: the record it writes when it listens, telling it is this data folder's engine (pid alive with the same start mark, `/health` with the same instance id), a start in the background for the panel, a stop by that pid | `runtime/engine.json`, `runtime/engine.log` (both 0600) |
 | `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
@@ -269,6 +281,40 @@ a program the owner does not control (the tunnel's client), so it holds nothing 
 What is left out: `wait_for_session`, which is a loop of the MCP process on the same routes, and the owner's
 requests that make the client (`POST /mcp-clients`).
 
+## The third flow: each session its own access to the memory
+
+**Diagram: a lead and its child each get an access; removing the lead takes back its own.** Scope: `memory.py`,
+`memory_relay.py`, `sessions.py`, Loop 005. Last reviewed: 2026-12-23.
+
+```mermaid
+sequenceDiagram
+  participant O as Owner
+  participant E as Engine
+  participant A as Archivist
+  participant L as Lead (Claude Code)
+  participant R as Lead's relay
+  O->>E: POST /sessions Lead
+  E->>A: POST /mcp/clients, owner token from its file
+  A-->>E: access a1 and its token
+  E->>E: token to memory/lead.token, id in the record
+  E->>L: start, its MCP configuration names the relay and the token file
+  L->>R: tools/call search
+  R->>A: POST /mcp with the lead's own token
+  A-->>R: results
+  L->>E: start_session Helper (the lead's session token)
+  E->>A: POST /mcp/clients for Lead › Helper
+  A-->>E: access a2, the child's own
+  O->>E: DELETE /sessions/Lead
+  E->>A: DELETE /mcp/clients/a1
+  E->>E: memory/lead.token deleted, a2 untouched
+```
+
+What it shows: the access is made at the launch, by the engine, for every Claude Code or Codex session whoever starts
+it; the agent never sees the owner token, and its relay holds only its session's token, read from a file at each
+message. Why it matters: what a child proposes carries its own name, and taking a session away cuts its access alone.
+What is left out: archive (takes the access back like a removal; a session brought back gets a new one), a start with
+the archivist down (the session starts without the memory and its record says why), and a stop (keeps the access).
+
 ## Constraints and trade-offs
 
 - **127.0.0.1 only, one user.** `MANAGER_HOST` accepts nothing else. Plain HTTP, one owner token, no rate limit: fine
@@ -312,7 +358,16 @@ requests that make the client (`POST /mcp-clients`).
     a client 8000).
   - **Left out of the source's client:** sessions lent by the owner, experts, the Second Brain, MCP servers given to a
     session, provisioning of repositories.
+- **The memory** (Loop 005):
+  - **The engine calls the archivist itself**, as Agent Manager GD does, rather than a program named in the settings
+    (the hosted lab's directive left the shape to the engine). Other servers for a session are a later loop.
+  - **A relay, not an HTTP server in the configuration:** Claude Code and Codex both start stdio servers, and the token
+    stays in a file instead of a configuration or a command line.
+  - **A start never waits more than 5 s** on the archivist; without an access the session starts and says why.
+  - **Same user, same files** applies to the memory tokens too (M10): Claude Code is denied the folder, Codex and
+    shells are not.
+  - **Taken back at archive and remove, kept at a stop:** a stopped session is resumed with the same access.
 - **Standard library only** for the engine; tmux is the one program required; git for review and worktrees. The
   panel's library is the optional extra.
 - **Carried code is not type-checked yet** (`mypy` covers `config.py`, `tokens.py`, `client.py`, `__main__.py`,
-  `panel/`, `tools/`): typing the carried modules would rewrite them; it is in the backlog.
+  `memory.py`, `memory_relay.py`, `panel/`, `tools/`): typing the carried modules would rewrite them; it is in the backlog.

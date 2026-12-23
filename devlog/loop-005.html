@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 005 · Each session gets its own access to the memory · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 005 · 2026-12-23 · not accepted by the owner yet</p>
+<h1>Each session gets its own access to the memory</h1>
+<p class="meta">manAIger 0.5.0: name an archivist, and every Claude Code or Codex session the engine starts has the
+memory, under its own name.</p>
+
+<h2>What started it</h2>
+<div class="card">
+<p><strong>2026-12-23 · The owner's word</strong>, relayed by the hosted lab's session (said in French, put in English
+here): keep the work going and say only what blocks; next, each session's own access to the memory. At a start the
+manager asks the archivist for an access, gives the session the archivist's MCP, and takes it back when the session
+is removed, so that a child has its own.</p>
+</div>
+<p>The hosted lab had found (M1) that a session started by the engine got only the manager's own MCP server. A child
+saw the memory only through its parent's folder and its parent's access: what it filed carried its parent's name,
+and removing the parent cut the whole family.</p>
+
+<h2>The shape</h2>
+<ul>
+<li><strong>The engine calls the archivist itself</strong>, as Agent Manager GD's <code>brain.py</code> does:
+<code>POST /mcp/clients</code> at each launch of a Claude Code or Codex session (create, restart, resume, fork),
+<code>DELETE /mcp/clients/&lt;id&gt;</code> at archive and remove. Its owner token is read from the owner's file at each
+call, never written anywhere.</li>
+<li><strong>A relay per session</strong>, <code>memory_relay.py</code> (the shape of the archivist's own relay): the
+session's MCP configuration, or Codex's flags, name it with the archivist's address and the session's token file. No
+token in a configuration, a command line or an environment.</li>
+<li><strong>Four settings:</strong> <code>MANAGER_MEMORY_URL</code>, <code>MANAGER_MEMORY_TOKEN_FILE</code>,
+<code>MANAGER_MEMORY_LEVEL</code> (<code>propose_items</code> by default), <code>MANAGER_MEMORY_NAME</code>
+(<code>memory</code> by default; the hosted lab will want <code>second-brain</code>).</li>
+<li><strong>Never in the way:</strong> a call waits 5 s at most; a session the archivist could not serve starts without
+the memory, and its record says why.</li>
+<li><strong>Finding M9's part:</strong> <code>GET /tree</code> now says the limits the engine applies to the sessions
+agents open.</li>
+</ul>
+
+<h2>The run, with the real archivist</h2>
+<p>The owner's public archivist, copied into a scratch folder and started on its own port and data folder with a
+made-up owner token; this engine on its own port, socket and folder; stand-ins for the agents. The whole transcript is
+in <a href="../docs/run-loop-005.md">docs/run-loop-005.md</a>; an extract:</p>
+<pre><code>POST /sessions Lead -&gt; 201 {"brain_client": "ce72cee7265", "memory": {"given": true}}
+archivist GET /mcp/clients -&gt; [('ce72cee7265', 'manager · Lead #3ef69c', 'propose_items')]
+the relay, as mcp.json names it: tools/list -&gt; 13 tools; overview answered
+the lead's token starts Helper (Codex) -&gt; its own access: 'manager · Lead › Helper #be560e'
+DELETE /sessions/Lead -&gt; archivist keeps only Helper's; the lead's relay: "it was taken back"
+archive Helper -&gt; archivist: [];  resume -&gt; a new access
+Helper's propose_item -&gt; filed under Helper's own access
+archivist stopped: POST /sessions -&gt; 201 in 0.1 s, "not given: the archivist did not answer"</code></pre>
+
+<h2>Choices made, and the owner's to decide</h2>
+<ul>
+<li><strong>A session's level in the memory</strong>: <code>propose_items</code> by default (read, search, propose new items
+that wait for the owner), as in the desktop app — the owner's to change.</li>
+<li><strong>When the access goes</strong>: at archive and remove; a stop keeps it, so a stopped session resumes with it.
+The owner may want a stop to take it back too.</li>
+<li><strong>Without the memory</strong>: <code>"memory": false</code> at a start; children and forks follow.</li>
+<li>Loop 004's three proposals stand as defaults, the owner's to change.</li>
+</ul>
+
+<h2>What went wrong on the way</h2>
+<ul>
+<li>The run's driver looked for a Codex session's <code>mcp.json</code>: Codex has none, its servers are flags. Fixed in
+the driver, nothing in the engine.</li>
+<li>A test of the configuration failed once: every variable must be in <code>.env.example</code>. The four were added.</li>
+</ul>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>Run</th><th class="num">Ran</th><th>Result</th></tr>
+<tr><td>Full suite, Python 3.12.3, without the panel's library</td><td class="num">184</td><td>passed, 30 skipped</td></tr>
+<tr><td><code>test_memory</code> (new, a stand-in archivist)</td><td class="num">12</td><td>passed</td></tr>
+<tr><td><code>ruff check</code>, format of the new files, <code>mypy</code> (29 files)</td><td></td><td>clean</td></tr>
+<tr><td>The run with the real archivist</td><td></td><td>every step as expected</td></tr>
+</table></div>
+
+<h2>What is left</h2>
+<ul>
+<li>A real agent using the memory through the engine; the hosted lab's own check of it.</li>
+<li>The memory tokens can be read by another session's own program (same user, M10).</li>
+<li>Other MCP servers for a session; removing a revoked client (M12).</li>
+</ul>
+
+<h2>Next</h2>
+<p>The directive's third row: repositories and GitHub. The owner decides.</p>
+</main>
+</body>
+</html>

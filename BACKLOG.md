@@ -2,12 +2,13 @@
 
 What is left, in order. The owner decides what goes into each loop; items marked **proposed** are not decided.
 
-1. **The owner's decisions of Loop 004:** how many sessions a client may have running (`MANAGER_CLIENT_MAX_RUNNING`,
-   2 proposed), whether a client's sessions may push and merge by default (`MANAGER_CLIENT_GIT`, off proposed), and
-   places until repositories come.
-2. **Each session's own access to the memory** (the hosted lab's M1, M9, M10; its directive's second row): at a start
-   the engine asks the memory for an access of that session's own, gives it its MCP server, and takes it back at the
-   removal; the family's limits in an answer of the API; the engine's token out of the sessions' reach.
+1. **The owner's decisions of Loops 004 and 005:** how many sessions a client may have running
+   (`MANAGER_CLIENT_MAX_RUNNING`, 2 by default), whether a client's sessions may push and merge by default
+   (`MANAGER_CLIENT_GIT`, off by default), places until repositories come — the defaults stand, the owner's to change;
+   a session's level in the memory (`MANAGER_MEMORY_LEVEL`, propose_items by default) and whether a stop should take
+   the memory access back too (today: archive and remove only).
+2. **Remove a revoked client** (the hosted lab's M12, small): a route for the owner that deletes a revoked client from
+   the list; each run of the lab's check leaves one today.
 3. **Repositories and GitHub** (the directive's third row): connect, check, a deploy key per repository, branches;
    create one through MCP for a client allowed to; a client starts in a repository as well as in a place.
 4. **A real tunnel and a real assistant** on a client (owner's go): the command given to the vendor's tunnel client.
@@ -35,11 +36,12 @@ What is left, in order. The owner decides what goes into each loop; items marked
    - the focus key chosen by the person;
    - first message and worktree in the start dialog.
 11. **Start the engine at login** (proposed): a user service, so that the sessions' engine is there before the panel.
-12. **Keep the full token out of reach of sessions** (proposed): a folder the sessions cannot read, or an OS sandbox
+12. **Keep the full token, and the memory tokens, out of reach of sessions** (proposed; the rest of M10): a folder the sessions cannot read, or an OS sandbox
    for every tool, not only Claude Code.
 13. **The host history on the monotonic clock** (proposed): its readings are stamped with the wall clock, which steps
    under WSL.
-14. **The Brain link** (proposed), with `test_brain` rewritten.
+14. **Other MCP servers for a session** (proposed; the hosted lab's directive of Loop 041): the method's public server,
+   the owner's own list, given at a start like the memory.
 15. **Parts that may come back** (proposed, each by name): experts, the MCP catalog, the vault and secrets, the
    orchestrator, a session lent to a client.
 16. **The one-screen panel's test in a clean environment** (`test_panel`: a session screen passes the menu keys): it

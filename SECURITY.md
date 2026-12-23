@@ -37,6 +37,12 @@ tunnel; whoever can reach the tunnel's other end can do what that client's level
   JWTs, `Bearer …`, `NAME_KEY=value`). A secret that is neither known nor shaped like a key passes. A client never
   sees a session's folder, command or tmux name.
 - **Every stop is recorded:** who (the owner, a session, `client:<id>`), when, why, and the last screen, masked.
+- **The memory** (since 0.5.0, when `MANAGER_MEMORY_URL` is set): the archivist's owner token stays in the owner's
+  file (`MANAGER_MEMORY_TOKEN_FILE`), read by the engine at each call and never written, logged or given to a session;
+  Claude Code sessions are denied reading that file. Each Claude Code or Codex session gets an access of its own,
+  whose token is written once in `<home>/memory/<id>.token` (0600, folder 0700) and read by the session's relay; its
+  MCP configuration, command line and environment hold none. Archive and remove revoke it in the archivist and delete
+  the file. A client reads those tokens masked.
 - **The panel** (`manager panel`) reads the engine's token from the same file, as `manager token` does, and talks to
   127.0.0.1 only. It never shows the token: not on a screen, not in a notification (its tests search every screen
   they see, and the pictures are searched before they are written). Attach runs the engine's own `tmux attach`
@@ -67,6 +73,10 @@ Listed so that nobody is surprised.
   shells get no such rule. Per-session tokens remove the need for a session to read the file, not the possibility.
 - **A client's token file can be read by a session**, as the engine's can (finding M10 of the hosted lab): same user.
   Claude Code sessions are denied the folder by their deny rules; Codex and shell sessions are not.
+- **A session's memory token can be read by another session**, by a program of its own (same user, finding M10):
+  with it, that program speaks to the memory in the other session's name. Claude Code sessions are denied the folder;
+  Codex and shells are not. The owner token's file is outside the engine's folder, and the same applies to it if your
+  user can read it.
 - **A client's sessions may not push or merge by default** (`MANAGER_CLIENT_GIT=off`): that is a deny rule given to
   Claude Code, which a script run by the agent does not meet; Codex gets no such rule.
 - **Plain HTTP and one owner token.** No TLS, no limit on failed attempts. Request bodies are capped at 1 MB.

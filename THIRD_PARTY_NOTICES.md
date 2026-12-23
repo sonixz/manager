@@ -7,6 +7,9 @@
   [LICENSE](LICENSE). In Loop 004, `manager/mcp_clients.py`, the client face of `manager/mcp_agents.py`, the
   `/client` routes and the recorded stop of `manager/sessions.py` were carried from its commit `a268bea`
   (2026-12-22), under the same licence.
+- **archivist** (the owner's own repository, MIT License, Copyright (c) 2026 sonixz): `manager/memory_relay.py`
+  (Loop 005) follows the shape of its stdio relay, `archivist/mcp/relay.py`, given an address and a token file instead
+  of the archivist's data folder. The way a session is given its access follows Agent Manager GD's `engine/brain.py`.
 
 ## What the engine uses at run time
 

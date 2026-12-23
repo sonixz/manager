@@ -1,20 +1,50 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 004, 2026-12-23 (not accepted
-by the owner yet).
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 005, 2026-12-23 (Loops 004 and
+005 not accepted by the owner yet).
 
 ## In one line
 
-Version 0.4.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.5.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
-extra. Since this loop:
-- **a client from outside** (an assistant through its vendor's tunnel) gets a token of its own and a level, and
-  drives sessions through the same MCP program started with `--client <id>`;
-- **every stop is recorded** (who, when, why, what the session was doing), whoever asks;
-- an agent can stop the sessions it started, and give a child its first message.
+extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded.
+Since this loop:
+- **each Claude Code or Codex session gets its own access to the memory** when the owner names an archivist: made at
+  its launch, given through a relay that holds only its token, taken back at its archive or removal; a child has its
+  own;
+- `GET /tree` says the limits the engine applies to the sessions agents open, and whether the memory is on.
 
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
-client yet: the client's command was run as a tunnel runs it, against an engine with a stand-in agent.
+client yet. The memory was tried with the real archivist and stand-in agents; no real agent has used it through the
+engine yet.
+
+## Verified in Loop 005
+
+The directive's second row, relayed by the hosted lab's session on 2026-12-23 (findings M1, and what M9 and M10 need
+of it). The run is [docs/run-loop-005.md](docs/run-loop-005.md).
+
+| What | How it was verified |
+|---|---|
+| A Claude Code session started by the owner gets an access of its own (`manager · <name> #<id>`, level `propose_items`); its MCP configuration names the relay and a token file, and holds no token; the file is 0600 in a 0700 folder; the relay, started as named, reaches the archivist with that session's token | `tests/python/test_memory.py` (a stand-in archivist), the run (the real one: 13 tools, `overview` answered) |
+| A child started with its lead's session token gets a different access, named `Lead › Helper`; Codex gets the same relay through its own flags; removing the lead takes back the lead's only, and the lead's relay then says so | `test_memory.py`, the run |
+| A child's proposal is filed under its own access | the run (`GET /mcp/proposals` of the real archivist) |
+| Archive takes the access back and deletes its file; a resume gets a new one; a restart keeps the one it has | `test_memory.py`, the run |
+| With the archivist stopped, slow (3 s against a timeout of 1 s) or refusing the owner token, the session starts without the memory and its record says why, without the token | `test_memory.py`, the run (0.1 s with the archivist stopped) |
+| `memory: false` from the owner: no access, said; its children follow; shells never get one | `test_memory.py`, the run |
+| Without `MANAGER_MEMORY_URL` nothing changes: no server, no call | `test_memory.py` |
+| The archivist's owner token is in no file of the engine's folder, no session's environment or start command, not in `/tree`; Claude Code sessions are denied its file and the `memory/` folder; a client reads the memory tokens masked | `test_memory.py`; the run's transcript and the engine's log searched |
+| `GET /tree` answers `limits` (4 running under one session, 2 levels, the client limit) and `memory` (address, level, name) | `test_memory.py`, the run |
+| The four settings are read, and a wrong value names its variable | `test_memory.py` (`MemoryConfigTest`), `test_config.py` (every variable in `.env.example`) |
+
+Tests: 184, offline (12 new). Full runs on Python 3.12.3:
+- without the panel's library: 184 run, all passed, 30 skipped;
+- with it (Textual 8.2.8): 184 run, 2 failed, 7 skipped. One is the known panel test (empty HOME, also at 0.3.0).
+  The other, `test_host_history`'s « a busy session shows in the readings and through the API », found no session in
+  the history once; run alone three times right after, it passed each time. It reads the history by the wall clock,
+  which steps on this machine; this loop changed nothing it uses. Seen once, kept in mind.
+
+Lint (`ruff check`), format of the new files, `mypy` (29 files, the two new modules typed): clean.
+`tools/check_public.py`: only the worktree's own `.git` file.
 
 ## Verified in Loop 004
 
@@ -154,6 +184,9 @@ rename and the tokens), 4 left out; 155 not carried because their module was not
 
 ## Known limits
 
+- A session's memory token can be read by another session's own program (same user, M10); Claude Code is denied the
+  folder, Codex and shells are not. A stop keeps the access; only archive and remove take it back.
+- No real agent has used the memory through the engine yet; the run used stand-ins with the real archivist.
 - A client's token file can be read by a session's program, as the engine's can (same user); Claude Code sessions
   have deny rules on the folder, Codex and shells none. Masking is best effort.
 - A client starts sessions in places (folders) only, until repositories come; it cannot be lent a running session.
