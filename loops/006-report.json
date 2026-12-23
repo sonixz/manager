@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-006",
+  "summary": "manAIger 0.6.0: repositories and GitHub, from outside too (the directive's third row). A repository is connected by its SSH address with a key of its own (<home>/keys/<id>/, 0600), checked with git ls-remote and that key only, cloned (never over a folder that is not empty), its branches read from the disk. A session whose folder is a connected repository's clone, a folder in it or a worktree of it gets that key's path in GIT_SSH_COMMAND, and no other; a client's session, or one under it, only for a repository ticked for that client. The owner's own GitHub CLI (MANAGER_GH) adds a deploy key and creates a repository; the engine runs it without a shell or a token, never types its sign-in, never reads its token, and says where gh keeps it. A client the owner allowed (profile provision, level drive, a root named in the owner's policy) plans and creates a repository through MCP (list_repos, plan_repo, create_repo, repo_status, start_session with repo) in eight recorded steps; the same call takes it up from a step that failed. A settings table keeps the policy. Revoked clients are listed on demand and removed (M12). Tested against stand-ins for ssh-keygen, gh and the SSH host: 196 tests pass; a real run against the running engine and the client's MCP process found no key or token in any output. Not pushed; the commit the lab would pin is 5a6c54f.",
+  "delivered": [
+    "manager/repos.py (carried from agent-manager-gd's engine/repos.py at a268bea, cut): connect, a key of its own (ed25519), public key, check with that key only, rotate, disconnect, clone, folder state, branches, the repository a folder belongs to.",
+    "manager/gh.py (carried, cut): the owner's gh run without a shell, GH_TOKEN or GITHUB_TOKEN; its state from gh auth status without the token line (account, scopes, storage keyring/file/environment, a note when it is a plain file); the sign-in command for the owner's terminal; a deploy key added and read back; repo existence; create; GitHub's published host keys.",
+    "manager/provision.py (carried, cut): the owner's policy (roots, public, write, accounts; read-only keys by default) in the new settings table; plan (every check, nothing made); provision in eight recorded steps (create, folder, connect, host_key, deploy_key, clone, check, give) taken up again from the failed one; answers to a client name a folder by its root's name only.",
+    "Owner routes: GET/POST /repos, GET/DELETE /repos/<id>, POST /repos/<id>/check|rotate|clone|deploy-key, GET /repos/<id>/branches, GET /github, GET/POST /provision/policy, GET /provisions, GET /mcp-clients?revoked=1, DELETE /mcp-clients/<id> (a revoked client only).",
+    "Client routes and MCP tools: list_repos and repo_status (level read), plan_repo and create_repo (level drive), start_session with repo; every string of those answers masked.",
+    "Sessions: POST /sessions with repo; the key follows the folder (GIT_SSH_COMMAND, MANAGER_REPO); a client's family gets only keys ticked for that client; the record and client view show the repository.",
+    "Clients: repositories ticked per client (repos), profile key provision (off by default), removal of a revoked client with its token file.",
+    "Setting MANAGER_GH, in config.py, manager config, .env.example and the README; a settings table in store.py.",
+    "Stand-ins tests/python/standins/ (ssh-keygen, gh, ssh as the host serving local bare repositories to deploy keys only) and tests/python/test_repos.py (12 tests).",
+    "Documents: README, SECURITY, ARCHITECTURE (context, modules, a fourth flow), PRODUCT, STATUS, BACKLOG (M13 to M16, carrying the branch to main), CLAUDE.md, THIRD_PARTY_NOTICES, index.html, docs/run-loop-006.md, devlog/loop-006.html; version 0.6.0.",
+    "The engine names no vendor (the owner's principle relayed the same evening): the client docstrings and documents name no assistant's vendor; the desktop app's special case for one git host is left out."
+  ],
+  "changedFiles": [
+    "loops/006-mission.md",
+    "loops/006-report.json",
+    "manager/repos.py",
+    "manager/gh.py",
+    "manager/provision.py",
+    "manager/api.py",
+    "manager/sessions.py",
+    "manager/mcp_clients.py",
+    "manager/mcp_agents.py",
+    "manager/store.py",
+    "manager/config.py",
+    "manager/__main__.py",
+    "manager/__init__.py",
+    "pyproject.toml",
+    ".env.example",
+    "tests/python/test_repos.py",
+    "tests/python/standins/README.md",
+    "tests/python/standins/gh",
+    "tests/python/standins/ssh",
+    "tests/python/standins/ssh-keygen",
+    "tests/python/test_clients.py",
+    "tests/python/test_boundaries.py",
+    "README.md",
+    "SECURITY.md",
+    "ARCHITECTURE.md",
+    "PRODUCT.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "CLAUDE.md",
+    "THIRD_PARTY_NOTICES.md",
+    "index.html",
+    "docs/run-loop-006.md",
+    "devlog/loop-006.html",
+    "devlog/index.html"
+  ],
+  "decisions": [
+    "Confirmed (the owner's word of 2026-12-23, relayed): the next row is repositories and GitHub, through MCP for a client he allowed, under a policy set beforehand; the earlier defaults stand; nothing is pushed until he says so in this session.",
+    "Confirmed (the owner's principle, relayed the same evening): the engine has its MCP endpoints only, no vendor and no tunnel in it.",
+    "Proposed: deploy keys read only by default in the provisioning policy (the desktop app writes by default); the owner turns writing on.",
+    "Proposed: the key follows the folder (clone, subfolder, worktree); a client's family gets only keys of repositories ticked for that client (this also closes, for keys, a Loop 004 gap: a client's session may start children in any folder).",
+    "Proposed: MANAGER_GH names the CLI; a settings table for what the owner sets at run time.",
+    "Proposed: a revoked client is removed in two steps (revoke, then DELETE); revoked clients listed with ?revoked=1, which answers the lab's corrected M12 (a revoked client vanished from the list, its row stayed).",
+    "Deviation from the mission: no RSA 3072 key for Azure DevOps. The public check refuses that vendor's name and the owner's principle is no vendor in the engine; every host other than GitHub gets an ed25519 key and what it opens is its own business."
+  ],
+  "tests": [
+    {
+      "command": "env -i HOME=<scratch> PATH=/usr/local/bin:/usr/bin:/bin TMUX_TMPDIR=<scratch> python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
+      "result": "passed",
+      "notes": "196 tests, OK, 30 skipped; run after the last change to repos.py. An earlier run had 4 failures, each an intended change (new tools, a new profile key, two modules no longer left out); those tests were updated."
+    },
+    {
+      "command": "the same with the scratch venv's python (Textual 8.2.8)",
+      "result": "failed",
+      "notes": "196 run, 1 failed, 7 skipped: test_programs' « a program that ended reads exited with its status » found no exit status once (the lab's M6 is the same test); alone 3 of 3 passed; this loop changed nothing it uses. The known one-screen panel failure did not occur in this run. Made before the last change to repos.py."
+    },
+    {
+      "command": "python3 -m unittest tests.python.test_repos",
+      "result": "passed",
+      "notes": "12 tests, stand-ins for ssh-keygen, gh and ssh; run after the last change."
+    },
+    {
+      "command": "uvx ruff check . ; uvx ruff format (new files) ; uvx mypy",
+      "result": "passed",
+      "notes": "ruff clean; mypy: no issues in 32 source files (repos.py, gh.py, provision.py typed)."
+    },
+    {
+      "command": "python3 tools/check_public.py on a copy of the tracked and new files",
+      "result": "failed",
+      "notes": "2 findings, both in loops/006-mission.md as saved: the owner's words in French (line 17) and a git host's vendor name in its scope (line 46). A mission is never edited afterwards; left for the owner. Everything else clean."
+    },
+    {
+      "command": "Real run: python3 -m manager serve in env -i, port 8743, socket mgr-loop006, its own data folder, stand-ins first in PATH and MANAGER_GH; a driver over HTTP and the client's MCP process from its listed command",
+      "result": "passed",
+      "notes": "docs/run-loop-006.md: connect, check failed then connected, deploy key read only, clone, branches, git fetch in a session with that key (FETCH-42), none elsewhere; policy, plan refusing public, create_repo partial at deploy_key then done with repo create called once, start_session in it; revoked client refused then removed. The two private keys and the stand-in's gh token were searched in the transcript, log, database and errors: none. The run was made before the special case of one git host was removed; the paths it used did not change."
+    },
+    {
+      "command": "The real GitHub CLI, a real deploy key and GitHub",
+      "result": "not_run",
+      "notes": "Never in tests (the mission's rule); owner's go."
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The owner's decisions: accept Loops 004, 005 and 006; Loop 006's proposals (read-only deploy keys by default, the key following the folder, MANAGER_GH, the settings table, removal in two steps).",
+    "The two public-check findings in loops/006-mission.md (French owner words, a vendor's name): the owner decides whether the saved mission is marked or rendered again before anything is pushed.",
+    "Pushing Loops 005 and 006, a pull request to main, CI on five Python versions, the merge and the tag: only on the owner's word in this session.",
+    "The real gh, a real deploy key and GitHub; the hosted lab's own check of the repository routes.",
+    "Keys and gh's plain-file token readable by a session's own program (same user, M10).",
+    "The lab's M13 to M16 (backlog); doctor checking the memory and GitHub settings."
+  ],
+  "recommendedNextSteps": [
+    "The owner says, in this session, whether the branch goes to main (pull request, CI, merge, tag 0.6.0); the hosted lab then pins 5a6c54f or the merge.",
+    "On the lab's machine, the owner signs gh in himself in a terminal he sees, and the lab tries one real repository: connect, deploy key, check, a session's fetch.",
+    "Next loop, small: the lab's M13 and M15 (a client's limits in the owner's API; a client process without its token ends with an error)."
+  ],
+  "reportedAt": "2026-12-23",
+  "submittedBy": "Claude Code (Claude Opus 5.5), Agent Manager session « Manager — client mode for an outside assistant »",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}
