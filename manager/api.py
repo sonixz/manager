@@ -239,7 +239,7 @@ def make_handler(sessions: Sessions, token: str):
             return self._reply(404, {"error": "not found"})
 
         def _client_out(self, c: dict) -> dict:
-            return {**c, "command": client_command(sessions, c["id"])}
+            return {**c, "command": client_command(sessions, c["id"]), "applies": sessions.client_applies(c)}
 
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
@@ -353,6 +353,11 @@ def make_handler(sessions: Sessions, token: str):
                     c = sessions.mcp_clients.add(str(b.get("name", "")), str(b.get("level", "read")), str(b.get("cap", "edits")),
                                                  b.get("places") or [], b.get("profile") or {}, b.get("repos") or [])
                     return self._reply(201, self._client_out(c))
+                if len(parts) == 2 and parts[0] == "mcp-clients" and method == "GET":   # Loop 007: one client (M13)
+                    try:
+                        return self._reply(200, self._client_out(sessions.mcp_clients.get(parts[1])))
+                    except KeyError:
+                        return self._reply(404, {"error": "no such client"})
                 if len(parts) == 2 and parts[0] == "mcp-clients" and method == "DELETE":   # Loop 006: finding M12
                     try:
                         return self._reply(200, sessions.mcp_clients.remove(parts[1]))

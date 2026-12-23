@@ -12,7 +12,7 @@ import subprocess
 import shutil
 
 from .gh import GitHub
-from .mcp_clients import CAPS as CLIENT_CAPS, McpClients, _sha, mask, place_name
+from .mcp_clients import McpClients, _sha, mask, place_name
 from .memory import Memory, MemoryUnavailable
 from .provision import Provisioner
 from .repos import Repos
@@ -1131,6 +1131,35 @@ class Sessions:
     def client_places(client: dict) -> dict:
         return {place_name(p): p for p in client.get("places") or []}
 
+    @staticmethod
+    def runs_as_root() -> bool:
+        return hasattr(os, "geteuid") and os.geteuid() == 0
+
+    def client_applies(self, client: dict) -> dict:
+        """Loop 007 (finding M13): everything that applies to a client's sessions, in one answer, the same in the
+        owner's API and in my_profile. Never a path, never a token."""
+        p, cap = client.get("profile") or {}, client["cap"]
+        levels = [lv for lv in self.mcp_clients.caps() if level_rank(lv) <= level_rank(cap)]
+        access = p.get("access") if p.get("access") in ACCESS else "contained"
+        out = {"level": client["level"], "cap": cap, "full_allowed_here": bool(self.mcp_clients.allow_full),
+               "levels": levels, "default_level": p.get("level") or cap,
+               "access": {"default": access, "allowed": ACCESS[ACCESS.index(access):]},
+               "sandbox": {"always": bool(p.get("sandbox")), "available": self.native_sandbox()["available"]},
+               "remote_control": bool(p.get("remote")), "provision": bool(p.get("provision")),
+               "limits": {"running": int(self.client_max_running or 0), "running_now": len(self.client_running(client["id"])),
+                          "children_under_one_session": MAX_RUNNING_CHILDREN, "depth": MAX_DEPTH},
+               "git": {"push": bool(self.client_git), "merge_and_rebase": bool(self.client_git),
+                       "set_by": "the engine's MANAGER_CLIENT_GIT; the owner may change one session (POST /sessions/<id>/permissions)"},
+               "places": sorted(self.client_places(client)), "repos": [r["name"] for r in self.client_repos(client)],
+               "tools": ["claude", "codex"]}
+        notes = [client["cap_note"]] if client.get("cap_note") else []
+        if "full" in levels and self.runs_as_root():
+            notes.append("the engine runs as root: Claude Code refuses full there, so a Claude Code session gets auto")
+        if out["sandbox"]["always"] and not out["sandbox"]["available"]:
+            notes.append("its profile asks the sandbox, which cannot start here: every start is refused until it can")
+        out["notes"] = notes
+        return out
+
     def client_profile(self, client: dict) -> dict:
         """What a client is told about itself (my_profile): never a path, never a token."""
         return {"id": client["id"], "name": client["name"], "level": client["level"], "cap": client["cap"],
@@ -1139,7 +1168,7 @@ class Sessions:
                            "children_under_one_session": MAX_RUNNING_CHILDREN, "depth": MAX_DEPTH},
                 "git": {"push_and_merge": bool(self.client_git)},
                 "repos": [r["name"] for r in self.client_repos(client)],
-                "provision": self.provisioner.capability(client)}
+                "provision": self.provisioner.capability(client), "applies": self.client_applies(client)}
 
     # ---------------------------------------------------------------- Loop 006: a client's repositories
     def client_repos(self, client: dict) -> list[dict]:
@@ -1214,9 +1243,28 @@ class Sessions:
         p = client.get("profile") or {}
         notes = []
         level = str(a.get("level") or p.get("level") or client["cap"])
-        if level not in CLIENT_CAPS or level_rank(level) > level_rank(client["cap"]):
+        if level not in self.mcp_clients.caps() or level_rank(level) > level_rank(client["cap"]):
             notes.append(f"level « {level} » asked: « {client['cap']} » given (your cap)")
             level = client["cap"]
+        if level == "full" and tool == "claude" and self.runs_as_root():   # Loop 007: Claude Code refuses it as root
+            notes.append("level « full »: the engine runs as root, where Claude Code refuses it; « auto » given")
+            level = "auto"
+        # Loop 007: its file access and the operating system's sandbox, never less than its profile
+        floor = p.get("access") if p.get("access") in ACCESS else "contained"
+        access = str(a.get("access") or floor)
+        if access not in ACCESS:
+            raise ValueError("access: " + ", ".join(ACCESS))
+        if ACCESS.index(access) < ACCESS.index(floor):
+            notes.append(f"access « {access} » asked: « {floor} » given (your profile)")
+            access = floor
+        sandbox = bool(p.get("sandbox")) or bool(a.get("sandbox"))
+        if a.get("sandbox") is False and p.get("sandbox"):
+            notes.append("sandbox: your profile always has it")
+        if sandbox and tool != "claude":
+            raise ValueError("the sandbox is Claude Code's own: start claude (your profile asks it)" if p.get("sandbox")
+                             else "the sandbox is Claude Code's own: Codex has its own, drop sandbox")
+        if sandbox:
+            self.os_sandbox_for(True)   # refused here, before anything is made, when it cannot start
         remote = bool(p.get("remote", False)) and bool(a.get("remote", True))
         if a.get("remote") and not p.get("remote", False):
             notes.append("remote: Remote Control is not on for this client (the owner turns it on in its profile)")
@@ -1228,8 +1276,9 @@ class Sessions:
             rec = self.create(name[:60], tool, places[place], grp=str(a.get("group") or client["name"])[:40],
                               worktree=bool(a.get("worktree", False)), remote=remote, level=level,
                               model=str(a.get("model") or ""), first=first, client=client["id"],
-                              repo=repo_rec["id"] if repo_rec else "")
-        return {**self.client_view(self.get(rec["id"])), "profile": {"level": level, "remote": remote, "place": place},
+                              repo=repo_rec["id"] if repo_rec else "", access=access, os_sandbox=sandbox)
+        return {**self.client_view(self.get(rec["id"])),
+                "profile": {"level": level, "remote": remote, "place": place, "access": access, "sandbox": sandbox},
                 "notes": notes}
 
     def client_owns(self, client: dict, sid: str) -> dict:

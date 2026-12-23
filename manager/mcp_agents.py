@@ -72,13 +72,15 @@ CLIENT_READ = [
 CLIENT_DRIVE = [
     {"name": "my_profile", "description": "What your sessions start with (the owner sets it): your level and cap, your profile (level, Remote Control), your places (the folders where you may start a session, by name), your limits (how many may run at once), and whether your sessions may push and merge.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "start_session", "description": "Starts a Claude Code or Codex session of yours in one of your places (my_profile), with an optional first message (what to do). Its level is at most your cap; a higher one is lowered and said in `notes`. The owner approves what it asks. Then send_to_session and wait_for_session.",
+    {"name": "start_session", "description": "Starts a Claude Code or Codex session of yours in one of your places (my_profile), with an optional first message (what to do). Its level is at most your cap and its file access never less than your profile's (my_profile: applies); what is lowered is said in `notes`. What it asks goes to the owner, or is refused when it runs with no permission prompts. Then send_to_session and wait_for_session.",
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "tool": {"type": "string", "enum": ["claude", "codex"]},
                      "place": {"type": "string", "description": "one of your places (my_profile); the only one by default"},
                      "repo": {"type": "string", "description": "instead of a place: one of your repositories (list_repos), in its clone; git there uses that repository's own key"},
                      "prompt": {"type": "string", "description": "its first message, in words (no slash command, no line starting with « ! »)"},
                      "worktree": {"type": "boolean", "description": "its own git branch in a worktree beside the repository"},
-                     "level": {"type": "string", "enum": ["ask", "edits", "auto"], "description": "at most your cap"},
+                     "level": {"type": "string", "enum": ["ask", "edits", "auto", "full"], "description": "at most your cap (my_profile: applies.levels); full only where the owner allows it"},
+                     "access": {"type": "string", "enum": ["open", "contained", "readonly"], "description": "its file access: contained reads and writes in its folder only, readonly changes nothing; never less than your profile's (my_profile: applies.access)"},
+                     "sandbox": {"type": "boolean", "description": "Claude Code's own sandbox for its shell commands (always on when your profile says so)"},
                      "model": {"type": "string"}, "group": {"type": "string"},
                      "remote": {"type": "boolean", "description": "Claude Code: Remote Control (the owner follows it from claude.ai/code); never on when your profile says off"}}, "required": ["name"]}},
     {"name": "send_to_session", "description": "Types a message into one of YOUR sessions (started by you) and presses Enter. Words only: no slash command, no line starting with « ! ».",
@@ -215,7 +217,8 @@ def client_tool(eng, name, a):
     if name == "my_profile":
         return eng.call("GET", "/client/whoami")
     if name == "start_session":
-        body = {k: a[k] for k in ("name", "tool", "place", "repo", "prompt", "worktree", "level", "model", "group", "remote", "cwd") if k in a}
+        body = {k: a[k] for k in ("name", "tool", "place", "repo", "prompt", "worktree", "level", "access", "sandbox", "model",
+                                  "group", "remote", "cwd") if k in a}
         return eng.call("POST", "/client/sessions", body)
     if name == "stop_session":
         return eng.call("POST", f"/client/sessions/{sid}/stop", {"mode": str(a.get("mode", "stop")), "reason": str(a.get("reason", "")),

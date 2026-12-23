@@ -54,6 +54,7 @@ def run_serve(cfg: config.Config) -> int:
     sessions.port = cfg.port
     sessions.client_max_running = cfg.client_max_running  # Loop 004: clients from outside
     sessions.client_git = cfg.client_git
+    sessions.mcp_clients.allow_full = cfg.client_full   # Loop 007
     if cfg.memory_url:   # Loop 005: each session's own access to the memory
         sessions.memory = Memory(cfg.memory_url, cfg.memory_token_file, cfg.home, cfg.memory_level, cfg.memory_name)
     sessions.github = GitHub(cfg.gh)   # Loop 006: the owner's GitHub CLI, never its token
@@ -172,7 +173,7 @@ def run_stop(cfg: config.Config) -> int:
 
 def run_config(cfg: config.Config) -> int:
     print(f"host={cfg.host}\nport={cfg.port}\nhome={cfg.home}\ntmux_socket={cfg.socket}")
-    print(f"client_max_running={cfg.client_max_running}\nclient_git={'on' if cfg.client_git else 'off'}")
+    print(f"client_max_running={cfg.client_max_running}\nclient_git={'on' if cfg.client_git else 'off'}\nclient_full={'on' if cfg.client_full else 'off'}")
     print(f"memory_url={cfg.memory_url or 'off'}\nmemory_token_file={cfg.memory_token_file}")
     print(f"memory_level={cfg.memory_level}\nmemory_name={cfg.memory_name}")
     print(f"gh={cfg.gh}")

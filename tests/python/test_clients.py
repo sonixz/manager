@@ -261,13 +261,14 @@ class ClientsTest(unittest.TestCase):
 
     def test_the_owner_sets_places_profile_and_cap_checked(self):
         c = self.make(places=[self.place, self.other_place], profile={"remote": True})
-        self.assertEqual(c["profile"], {"level": "", "remote": True, "provision": False})
+        self.assertEqual(c["profile"], {"level": "", "remote": True, "provision": False, "access": "contained", "sandbox": False})
         for body, words in (
             ({"places": ["relative/folder"]}, "absolute folder"),
             ({"places": [self.place, os.path.join(self.tmp, "shop")]}, "absolute folder"),
             ({"profile": {"level": "auto"}}, "above its cap"),
             ({"profile": {"brain": True}}, "unknown brain"),
-            ({"cap": "full"}, "cap must be"),
+            ({"cap": "full"}, "MANAGER_CLIENT_FULL"),
+            ({"cap": "config"}, "cap must be"),
         ):
             code, said = self.call("POST", f"/mcp-clients/{c['id']}/set", body)
             self.assertEqual(code, 400, body)
@@ -403,7 +404,7 @@ class ClientStoreTest(unittest.TestCase):
         (c,) = s.mcp_clients.all()
         self.assertEqual(
             (c["name"], c["level"], c["places"], c["profile"]),
-            ("ChatGPT", "drive", [], {"level": "", "remote": True, "provision": False}),
+            ("ChatGPT", "drive", [], {"level": "", "remote": True, "provision": False, "access": "contained", "sandbox": False}),
         )
         self.assertEqual(c["repos"], [])
         cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(sessions)")}

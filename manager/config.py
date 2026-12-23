@@ -43,6 +43,8 @@ VARIABLES = {
     "them (default 2); 0: no limit",
     "MANAGER_CLIENT_GIT": "on: a client's sessions may git push, merge and rebase by default; off (default): they may "
     "not until the owner allows it for a session",
+    "MANAGER_CLIENT_FULL": "on: this machine is a sandbox, the owner may give a client from outside the cap full (no "
+    "permission prompts); off (default): a client's cap stops at auto",
     "MANAGER_MEMORY_URL": "the archivist's address, e.g. http://127.0.0.1:8770: each Claude Code or Codex session then "
     "gets an access of its own to the memory (empty, the default: none)",
     "MANAGER_MEMORY_TOKEN_FILE": "an absolute path: the file that holds the archivist's owner token (read at each call, "
@@ -98,6 +100,7 @@ class Config:
     host_sample: str
     client_max_running: int = DEFAULT_CLIENT_MAX_RUNNING
     client_git: bool = False
+    client_full: bool = False
     memory_url: str = ""
     memory_token_file: str = ""
     memory_level: str = DEFAULT_MEMORY_LEVEL
@@ -172,6 +175,13 @@ def load(env=None) -> Config:
             raise ConfigError(f"{var}: {raw!r} is not on or off")
         client_git = ON_OFF[raw.strip().lower()]
 
+    raw, var = setting("CLIENT_FULL", env)   # Loop 007
+    client_full = False
+    if raw:
+        if raw.strip().lower() not in ON_OFF:
+            raise ConfigError(f"{var}: {raw!r} is not on or off")
+        client_full = ON_OFF[raw.strip().lower()]
+
     raw, var = setting("MEMORY_URL", env)
     memory_url = raw.strip().rstrip("/")
     if memory_url and not MEMORY_URL_OK.match(memory_url):
@@ -204,6 +214,7 @@ def load(env=None) -> Config:
         host_sample=host_sample,
         client_max_running=client_max_running,
         client_git=client_git,
+        client_full=client_full,
         memory_url=memory_url,
         memory_token_file=memory_token_file,
         memory_level=memory_level,

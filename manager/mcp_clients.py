@@ -19,6 +19,11 @@ Remote Control, and (Loop 006) whether it may provision repositories. A call may
 
 Loop 006 (finding M12): a revoked client can be removed by the owner, its row and its token file with it; a client
 that is not revoked must be revoked first.
+
+Loop 007: the cap « full » (no permission prompts) exists for a client only when the engine's setting MANAGER_CLIENT_FULL
+says the machine is a sandbox; with it off, a stored « full » acts as « auto » and the owner's view says so. The profile
+also holds the file access (open, contained, readonly) and the operating system's sandbox: the defaults and the floor
+of every session the client starts.
 """
 from __future__ import annotations
 
@@ -33,7 +38,9 @@ import time
 from contextlib import closing
 
 LEVELS = ("read", "drive")
-CAPS = ("ask", "edits", "auto")          # never « full » nor « config » for a client from outside
+CAPS = ("ask", "edits", "auto")          # « full » only when the engine allows it (Loop 007); never « config »
+FULL_CAPS = CAPS + ("full",)
+ACCESS = ("open", "contained", "readonly")   # from the least to the most restricted (sessions.ACCESS)
 NAME_OK = re.compile(r"^[\w .·'-]{1,40}$")
 
 SCHEMA = """
@@ -52,7 +59,7 @@ CREATE TABLE IF NOT EXISTS mcp_clients (
 """
 
 # The launch profile of a client's sessions: the defaults and the ceiling. « level » empty means its cap.
-DEFAULT_PROFILE = {"level": "", "remote": False, "provision": False}
+DEFAULT_PROFILE = {"level": "", "remote": False, "provision": False, "access": "contained", "sandbox": False}
 REPO_ID = re.compile(r"^[0-9a-f]{8}$")
 
 
@@ -65,6 +72,8 @@ def place_name(path: str) -> str:
 
 
 class McpClients:
+    allow_full = False   # Loop 007: MANAGER_CLIENT_FULL, set by __main__ (the machine is a sandbox)
+
     def __init__(self, path: str, home: str):
         self.path = path
         self.folder = os.path.join(home, "mcp-clients")
@@ -84,9 +93,13 @@ class McpClients:
     def token_path(self, cid: str) -> str:
         return os.path.join(self.folder, cid + ".token")
 
-    @staticmethod
-    def _out(r: sqlite3.Row) -> dict:
+    def caps(self) -> tuple:
+        return FULL_CAPS if self.allow_full else CAPS
+
+    def _out(self, r: sqlite3.Row) -> dict:
         d = dict(r)
+        if d.get("cap") == "full" and not self.allow_full:   # Loop 007: the engine no longer allows it
+            d["cap"], d["cap_note"] = "auto", "cap full stored, acts as auto: the engine's MANAGER_CLIENT_FULL is off"
         d.pop("token_sha256", None)
         try:   # Loop 006: the connected repositories ticked for it (ids; one the engine does not know is ignored)
             d["repos"] = [x for x in json.loads(d.get("repos") or "[]") if isinstance(x, str) and REPO_ID.match(x)]
@@ -98,37 +111,43 @@ class McpClients:
             prof = json.loads(stored) if stored else {}
         except ValueError:
             prof = {}
-        d["profile"] = McpClients._profile_out(prof, d.get("cap", "edits"))
+        d["profile"] = self._profile_out(prof, d.get("cap", "edits"))
         return d
 
-    @staticmethod
-    def _profile_out(p: dict, cap: str) -> dict:
+    def _profile_out(self, p: dict, cap: str) -> dict:
         """A profile as used: every key present, its level never above the cap (lowering the cap lowers it too)."""
+        caps = self.caps()
         out = {**DEFAULT_PROFILE, **{k: v for k, v in (p or {}).items() if k in DEFAULT_PROFILE}}
-        if out["level"] and (out["level"] not in CAPS or CAPS.index(out["level"]) > CAPS.index(cap if cap in CAPS else "edits")):
+        if out["level"] and (out["level"] not in caps or caps.index(out["level"]) > caps.index(cap if cap in caps else "edits")):
             out["level"] = ""
         out["remote"] = bool(out["remote"])
         out["provision"] = bool(out["provision"])
+        out["access"] = out["access"] if out["access"] in ACCESS else DEFAULT_PROFILE["access"]
+        out["sandbox"] = bool(out["sandbox"])
         return out
 
-    @staticmethod
-    def _profile_check(p: dict, cap: str) -> str:
+    def _profile_check(self, p: dict, cap: str) -> str:
         """The profile the owner sets, checked: the level at most the cap, Remote Control true or false."""
         if not isinstance(p, dict):
             raise ValueError("profile: an object")
         unknown = [k for k in p if k not in DEFAULT_PROFILE]
         if unknown:
-            raise ValueError("profile: unknown " + ", ".join(sorted(unknown)) + " (known: level, remote, provision)")
+            raise ValueError("profile: unknown " + ", ".join(sorted(unknown)) + " (known: " + ", ".join(DEFAULT_PROFILE) + ")")
         out = {**DEFAULT_PROFILE, **p}
         lvl = str(out["level"] or "")
-        if lvl and lvl not in CAPS:
-            raise ValueError("profile level: ask, edits or auto (or empty: its cap)")
-        if lvl and CAPS.index(lvl) > CAPS.index(cap):
+        caps = self.caps()
+        if lvl and lvl not in caps:
+            raise ValueError("profile level: " + ", ".join(caps) + " (or empty: its cap)")
+        if lvl and caps.index(lvl) > caps.index(cap):
             raise ValueError(f"profile level « {lvl} » is above its cap « {cap} »")
         if not isinstance(out["remote"], bool):
             raise ValueError("profile remote: true or false")
         if not isinstance(out["provision"], bool):
             raise ValueError("profile provision: true or false")
+        if out["access"] not in ACCESS:
+            raise ValueError("profile access: " + ", ".join(ACCESS))
+        if not isinstance(out["sandbox"], bool):
+            raise ValueError("profile sandbox: true or false")
         out["level"] = lvl
         return json.dumps(out, ensure_ascii=False)
 
@@ -169,12 +188,13 @@ class McpClients:
             raise KeyError(cid)
         return self._out(r)
 
-    @staticmethod
-    def _check(level: str, cap: str) -> tuple[str, str]:
+    def _check(self, level: str, cap: str) -> tuple[str, str]:
         if level not in LEVELS:
             raise ValueError("level must be read or drive")
-        if cap not in CAPS:
-            raise ValueError("cap must be ask, edits or auto")
+        if cap == "full" and not self.allow_full:
+            raise ValueError("cap full: the engine allows it only on a machine set as a sandbox (MANAGER_CLIENT_FULL=on)")
+        if cap not in self.caps():
+            raise ValueError("cap must be " + ", ".join(self.caps()))
         return level, cap
 
     def add(self, name: str, level: str = "read", cap: str = "edits", places: list | None = None,
@@ -203,7 +223,12 @@ class McpClients:
         """Its name, level, cap, places and launch profile (a dict of the keys to change). The profile's level stays at
         most the cap."""
         cur = self.get(cid)
-        level, cap = self._check(level or cur["level"], cap or cur["cap"])
+        if not cap and cur.get("cap_note"):   # a stored « full » the engine does not allow now: kept, acting as auto
+            level, stored_cap = self._check(level or cur["level"], "auto")[0], "full"
+            cap = "auto"
+        else:
+            level, cap = self._check(level or cur["level"], cap or cur["cap"])
+            stored_cap = cap
         pl = self._places_check(cur["places"] if places is None else places)
         pj = self._profile_check({**cur["profile"], **(profile or {})}, cap) if profile is not None else \
             json.dumps(self._profile_out(cur["profile"], cap), ensure_ascii=False)   # a lower cap lowers its level
@@ -213,7 +238,7 @@ class McpClients:
             raise ValueError("a name of 1 to 40 characters (letters, digits, spaces)")
         with closing(self._db()) as db, db:
             db.execute("UPDATE mcp_clients SET name = ?, level = ?, cap = ?, places = ?, profile = ?, repos = ? WHERE id = ?",
-                       (nm, level, cap, pl, pj, rj, cid))
+                       (nm, level, stored_cap, pl, pj, rj, cid))
         return self.get(cid)
 
     def revoke(self, cid: str) -> dict:
