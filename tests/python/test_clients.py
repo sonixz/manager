@@ -261,7 +261,7 @@ class ClientsTest(unittest.TestCase):
 
     def test_the_owner_sets_places_profile_and_cap_checked(self):
         c = self.make(places=[self.place, self.other_place], profile={"remote": True})
-        self.assertEqual(c["profile"], {"level": "", "remote": True, "provision": False, "access": "contained", "sandbox": False})
+        self.assertEqual(c["profile"], {"level": "", "remote": True, "provision": False, "access": "contained", "sandbox": False, "secrets": []})
         for body, words in (
             ({"places": ["relative/folder"]}, "absolute folder"),
             ({"places": [self.place, os.path.join(self.tmp, "shop")]}, "absolute folder"),
@@ -404,7 +404,7 @@ class ClientStoreTest(unittest.TestCase):
         (c,) = s.mcp_clients.all()
         self.assertEqual(
             (c["name"], c["level"], c["places"], c["profile"]),
-            ("ChatGPT", "drive", [], {"level": "", "remote": True, "provision": False, "access": "contained", "sandbox": False}),
+            ("ChatGPT", "drive", [], {"level": "", "remote": True, "provision": False, "access": "contained", "sandbox": False, "secrets": []}),
         )
         self.assertEqual(c["repos"], [])
         cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(sessions)")}

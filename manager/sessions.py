@@ -13,6 +13,7 @@ import shutil
 
 from .gh import GitHub
 from .mcp_clients import McpClients, _sha, mask, place_name
+from .secretgate import SecretGate, clean_names
 from .memory import Memory, MemoryUnavailable
 from .provision import Provisioner
 from .repos import Repos
@@ -92,6 +93,7 @@ def host_path(path: str) -> str:
 
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook.py")
+SECRET_LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "secret_launch.py")   # Loop 008
 AGENTS_MCP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_agents.py")
 CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop",
                  "SubagentStop", "PreCompact", "SessionEnd"]
@@ -171,6 +173,7 @@ class Sessions:
         self.repos = Repos(store.path, self.home)   # Loop 006: connected repositories, one key each
         self.github = GitHub()   # the owner's gh (MANAGER_GH, set by __main__)
         self.provisioner = Provisioner(self)   # a client's new repository, in recorded steps
+        self.secretgate = SecretGate(store.path)   # Loop 008: secrets by name (MANAGER_SECRETS_COMMAND, set by __main__)
 
     # ---------------------------------------------------------------- launching
     def remote_name(self, rec: dict) -> str:
@@ -708,6 +711,7 @@ class Sessions:
                worktree: bool = False, parent: str = "", brief: bool = False, remote: bool | None = None,
                level: str = "", model: str = "", role: str = "", access: str = "", extra_dirs: list | None = None,
                os_sandbox: bool = False, first: str = "", client: str = "", memory: bool | None = None,
+               secrets: list | None = None,
                repo: str = "") -> dict:
         if tool not in TOOLS:
             raise ValueError(f"unknown tool: {tool}")
@@ -747,9 +751,14 @@ class Sessions:
             self.check_caps(parent)
         if model and not re.match(r"^[A-Za-z0-9._\-\[\]]{1,60}$", model):
             raise ValueError("a model name of letters, digits, dots and dashes")
+        # Loop 008: its secrets are asked before anything is made: a provider that cannot give them refuses the start
+        secret_names = clean_names(secrets)
+        values = self.secretgate.fetch("new: " + name.strip()[:60], name.strip(), secret_names) if secret_names else {}
         from .review import head
         rec = self.store.add(name.strip(), tool, cwd, grp, worktree=wt, base_repo=base, parent=parent, start_commit=head(cwd),
                              repo_id=repo_id)
+        if secret_names:
+            self.store.update(rec["id"], secrets=json.dumps(secret_names))
         self.store.update(rec["id"], level=level, model=model, role=role, client=client, access=self.access_for(access or self._group_access(grp), parent),
                           extra_dirs=json.dumps(self._clean_dirs(extra_dirs or [])),
                           os_sandbox=int(self.os_sandbox_for(os_sandbox, parent)))
@@ -777,10 +786,12 @@ class Sessions:
             cmd = cmd[:-1] if (cmd and cmd[-1].startswith("Context from earlier sessions")) else cmd
             if not (tool == "claude" and first.startswith("/")):
                 cmd = cmd + [first]
+        cmd = self._with_secrets(rec["id"], cmd, values)
         try:
             self.tmux.new_session(self.tmux_name(rec["id"]), cwd, cmd,
                                   env=self.session_env(rec["id"]), width=width, height=height)
         except Exception:
+            self.secretgate.drop(rec["id"])
             self._memory_revoke(rec["id"])
             self.store.delete(rec["id"])
             raise
@@ -829,6 +840,34 @@ class Sessions:
         except Exception:
             return ""
 
+    # ---------------------------------------------------------------- Loop 008: secrets by name
+    @staticmethod
+    def secret_names(rec: dict) -> list[str]:
+        try:
+            names = json.loads(rec.get("secrets") or "[]")
+        except ValueError:
+            return []
+        return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+
+    def _with_secrets(self, sid: str, cmd: list[str], values: dict[str, str]) -> list[str]:
+        """The command behind the launcher when the session has secrets: a single-use ticket on its command line,
+        the values in this process's memory until the launcher takes them."""
+        if not values:
+            return cmd
+        ticket = self.secretgate.issue(sid, values)
+        return [sys.executable or "python3", SECRET_LAUNCH, str(self.port), ticket, "--", *cmd]
+
+    def set_secrets(self, sid: str, names) -> dict:
+        """The owner's: the names this session is given, from its next start (the values are never read here)."""
+        rec = self.store.get(sid)
+        if not rec:
+            raise KeyError(sid)
+        names = clean_names(names)
+        old = self.secret_names(rec)
+        self.store.update(sid, secrets=json.dumps(names))
+        self._log(sid, {"secrets": [old, names]})
+        return {"id": sid, "secrets": names, "applies": "from its next start (restart or resume)"}
+
     def describe(self, rec: dict, live: dict | None = None) -> dict:
         live = self.tmux.sessions() if live is None else live
         t = live.get(self.tmux_name(rec["id"]))
@@ -865,6 +904,7 @@ class Sessions:
                 "git_rights": self.git_rights(rec),
                 "access": self.access_of(rec), "extra_dirs": self.extra_dirs(rec),
                 "os_sandbox": bool(rec.get("os_sandbox")),
+                "secrets": self.secret_names(rec),
                 "remote_control": bool(rec.get("remote_control")),
                 "branch": self.branch(rec["cwd"]),
                 "exit_status": exit_status,
@@ -1006,7 +1046,8 @@ class Sessions:
         self._clear_stop(sid)
         d = self.get(sid)
         need_program(d["tool"])
-        cmd = self.command_for(d)
+        values = self.secretgate.fetch(sid, d["name"], d["secrets"])   # Loop 008: refused here, nothing changed
+        cmd = self._with_secrets(sid, self.command_for(d), values)
         try:
             os.remove(os.path.join(self.home, "state", sid + ".json"))
         except OSError:
@@ -1056,7 +1097,7 @@ class Sessions:
         """SHA-256 of the secrets this engine knows: its own token, the sessions' tokens, the clients' tokens, the
         memory's tokens (Loop 005). What a
         client reads is masked with them (never kept in clear)."""
-        known = self.tokens.digests() | self.mcp_clients.digests()
+        known = self.tokens.digests() | self.mcp_clients.digests() | self.secretgate.digests   # Loop 008: values given
         try:
             with open(os.path.join(self.home, "runtime", "api_token"), encoding="utf-8") as f:
                 known.add(_sha(f.read().strip()))
@@ -1151,6 +1192,7 @@ class Sessions:
                "git": {"push": bool(self.client_git), "merge_and_rebase": bool(self.client_git),
                        "set_by": "the engine's MANAGER_CLIENT_GIT; the owner may change one session (POST /sessions/<id>/permissions)"},
                "places": sorted(self.client_places(client)), "repos": [r["name"] for r in self.client_repos(client)],
+               "secrets": list(p.get("secrets") or []),   # Loop 008: names only; start_session asks among them
                "tools": ["claude", "codex"]}
         notes = [client["cap_note"]] if client.get("cap_note") else []
         if "full" in levels and self.runs_as_root():
@@ -1257,6 +1299,15 @@ class Sessions:
         if ACCESS.index(access) < ACCESS.index(floor):
             notes.append(f"access « {access} » asked: « {floor} » given (your profile)")
             access = floor
+        # Loop 008: secrets only among the names its profile holds, and only those the call asks for
+        asked = a.get("secrets") or []
+        if not isinstance(asked, list):
+            raise ValueError("secrets: a list of names (my_profile: applies.secrets)")
+        allowed = set(p.get("secrets") or [])
+        refused = [str(n) for n in asked if n not in allowed]
+        if refused:
+            raise PermissionError("not among the secrets the owner allows you: " + ", ".join(refused[:8]) +
+                                  " (my_profile: applies.secrets)")
         sandbox = bool(p.get("sandbox")) or bool(a.get("sandbox"))
         if a.get("sandbox") is False and p.get("sandbox"):
             notes.append("sandbox: your profile always has it")
@@ -1276,9 +1327,11 @@ class Sessions:
             rec = self.create(name[:60], tool, places[place], grp=str(a.get("group") or client["name"])[:40],
                               worktree=bool(a.get("worktree", False)), remote=remote, level=level,
                               model=str(a.get("model") or ""), first=first, client=client["id"],
-                              repo=repo_rec["id"] if repo_rec else "", access=access, os_sandbox=sandbox)
+                              repo=repo_rec["id"] if repo_rec else "", access=access, os_sandbox=sandbox,
+                              secrets=list(asked))
         return {**self.client_view(self.get(rec["id"])),
-                "profile": {"level": level, "remote": remote, "place": place, "access": access, "sandbox": sandbox},
+                "profile": {"level": level, "remote": remote, "place": place, "access": access, "sandbox": sandbox,
+                            "secrets": list(asked)},
                 "notes": notes}
 
     def client_owns(self, client: dict, sid: str) -> dict:
@@ -1422,6 +1475,8 @@ class Sessions:
 
     def _launch(self, d: dict, cmd: list[str]) -> None:
         need_program(d["tool"])
+        values = self.secretgate.fetch(d["id"], d["name"], d["secrets"])   # Loop 008: refused here, nothing changed
+        cmd = self._with_secrets(d["id"], cmd, values)
         try:
             os.remove(os.path.join(self.home, "state", d["id"] + ".json"))
         except OSError:

@@ -53,6 +53,8 @@ VARIABLES = {
     "MANAGER_MEMORY_NAME": "the memory's server name, as an agent sees it (default memory)",
     "MANAGER_GH": "the GitHub CLI the engine runs for the owner (default gh, found on the PATH): a command name or an "
     "absolute path; its sign-in is the owner's, typed in a terminal he sees",
+    "MANAGER_SECRETS_COMMAND": "an absolute path: the program that gives a session's secrets by name (names on its "
+    "standard input, values or a sentence on its standard output); empty (default): no session gets a secret",
 }
 
 MEMORY_LEVELS = ("read", "propose_items", "propose_changes")
@@ -106,6 +108,7 @@ class Config:
     memory_level: str = DEFAULT_MEMORY_LEVEL
     memory_name: str = DEFAULT_MEMORY_NAME
     gh: str = "gh"
+    secrets_command: str = ""
 
     @property
     def token_path(self) -> str:
@@ -206,6 +209,11 @@ def load(env=None) -> Config:
     if not PROGRAM_OK.match(gh) or ("/" in gh and not os.path.isabs(gh)):
         raise ConfigError(f"{var}: {raw!r} is not a program (a command name, or an absolute path)")
 
+    raw, var = setting("SECRETS_COMMAND", env)   # Loop 008
+    secrets_command = _expand(raw.strip(), env) if raw.strip() else ""
+    if secrets_command and (not os.path.isabs(secrets_command) or not PROGRAM_OK.match(secrets_command)):
+        raise ConfigError(f"{var}: {raw!r} is not an absolute path to a program")
+
     return Config(
         host=host,
         port=port,
@@ -220,4 +228,5 @@ def load(env=None) -> Config:
         memory_level=memory_level,
         memory_name=memory_name,
         gh=gh,
+        secrets_command=secrets_command,
     )

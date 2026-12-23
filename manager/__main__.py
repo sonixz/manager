@@ -58,6 +58,7 @@ def run_serve(cfg: config.Config) -> int:
     if cfg.memory_url:   # Loop 005: each session's own access to the memory
         sessions.memory = Memory(cfg.memory_url, cfg.memory_token_file, cfg.home, cfg.memory_level, cfg.memory_name)
     sessions.github = GitHub(cfg.gh)   # Loop 006: the owner's GitHub CLI, never its token
+    sessions.secretgate.command = cfg.secrets_command   # Loop 008: the provider of secrets, by name
     try:
         srv = serve(sessions, load_token(cfg.home), cfg.port)
     except OSError as e:
@@ -177,6 +178,7 @@ def run_config(cfg: config.Config) -> int:
     print(f"memory_url={cfg.memory_url or 'off'}\nmemory_token_file={cfg.memory_token_file}")
     print(f"memory_level={cfg.memory_level}\nmemory_name={cfg.memory_name}")
     print(f"gh={cfg.gh}")
+    print(f"secrets_command={cfg.secrets_command or '(none)'}")
     return 0
 
 

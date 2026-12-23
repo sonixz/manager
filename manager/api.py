@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import __version__ as VERSION
+from .secretgate import SecretsRefused
 from .mcp_clients import mask
 from .sessions import AGENTS_MCP, Sessions, tools_status
 
@@ -69,7 +70,7 @@ def make_handler(sessions: Sessions, token: str):
                 return sessions.tokens.session_of(got[len("Bearer "):]) or None
             return None
 
-        def _create(self, b: dict) -> dict:
+        def _create(self, b: dict, owner: bool = False) -> dict:
             return sessions.create(str(b.get("name", "")), str(b.get("tool", "shell")),
                                    str(b.get("cwd", "~")), str(b.get("group", "")),
                                    int(b.get("width", 160)), int(b.get("height", 48)),
@@ -80,7 +81,7 @@ def make_handler(sessions: Sessions, token: str):
                                    str(b.get("access", "")), b.get("extra_dirs") or [],
                                    bool(b.get("os_sandbox", False)), str(b.get("first", "")),
                                    memory=(bool(b["memory"]) if "memory" in b else None),
-                                   repo=str(b.get("repo") or ""))
+                                   repo=str(b.get("repo") or ""), secrets=b.get("secrets") if owner else None)
 
         def _as_session(self, method: str, parts: list, url, me: str) -> None:
             """What a session may do with its own token: look at every session, start sessions of its own (they become
@@ -176,6 +177,8 @@ def make_handler(sessions: Sessions, token: str):
                 return self._reply(403, {"error": str(e)})
             except (ValueError, json.JSONDecodeError) as e:
                 return self._reply(400, {"error": str(e)})
+            except SecretsRefused as e:   # Loop 008: the provider's sentence, nothing was made
+                return self._reply(409, {"error": str(e)})
             except RuntimeError as e:
                 return self._reply(500, {"error": str(e)})
 
@@ -257,6 +260,14 @@ def make_handler(sessions: Sessions, token: str):
             if parts == ["health"]:
                 # the instance id tells this engine from another one on the same port (manager status, stop)
                 return self._reply(200, {"ok": True, "version": VERSION, "instance": getattr(sessions, "instance", "")})
+            if parts == ["secret-ticket"] and method == "POST":   # Loop 008: no token, the single-use ticket is the right
+                try:
+                    got = sessions.secretgate.redeem(str(self._body().get("ticket", "")))
+                except ValueError:
+                    got = None
+                if not got:
+                    return self._reply(403, {"error": "unknown, used or expired ticket"})
+                return self._reply(200, got)
             if parts[:1] == ["client"]:   # Loop 004: a client's token, and only there
                 return self._client(method, parts[1:], url)
             me = self._caller()
@@ -342,7 +353,9 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(404, {"error": "not found"})
                     return self._reply(200, sessions.tree())
                 if parts == ["sessions"] and method == "POST":
-                    return self._reply(201, self._create(self._body()))
+                    return self._reply(201, self._create(self._body(), owner=True))
+                if parts == ["secrets"] and method == "GET":   # Loop 008: the provider and the journal, never a value
+                    return self._reply(200, sessions.secretgate.describe())
                 if parts == ["mcp-clients"] and method == "GET":   # Loop 004: clients from outside, the owner's
                     if parse_qs(url.query).get("revoked", [""])[0] in ("1", "true", "yes"):   # Loop 006 (M12)
                         return self._reply(200, {"revoked": sessions.mcp_clients.all(revoked=True)})
@@ -398,6 +411,8 @@ def make_handler(sessions: Sessions, token: str):
                     if method == "POST" and action == "level":   # Loop 27: the owner, from the app
                         b = self._body()
                         return self._reply(200, sessions.set_level(sid, str(b.get("level", "")), str(b.get("when", "turn"))))
+                    if method == "POST" and action == "secrets":   # Loop 008: names, from its next start
+                        return self._reply(200, sessions.set_secrets(sid, self._body().get("names")))
                     if method == "POST" and action == "permissions":   # Loop 28: level and git rights at once
                         b = self._body()
                         opt = lambda k: bool(b[k]) if k in b else None  # noqa: E731
@@ -479,6 +494,8 @@ def make_handler(sessions: Sessions, token: str):
                 return self._reply(403, {"error": str(e)})
             except (ValueError, json.JSONDecodeError) as e:
                 return self._reply(400, {"error": str(e)})
+            except SecretsRefused as e:   # Loop 008: the provider's sentence, nothing was made
+                return self._reply(409, {"error": str(e)})
             except RuntimeError as e:
                 return self._reply(500, {"error": str(e)})
 

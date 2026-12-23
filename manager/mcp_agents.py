@@ -80,6 +80,7 @@ CLIENT_DRIVE = [
                      "worktree": {"type": "boolean", "description": "its own git branch in a worktree beside the repository"},
                      "level": {"type": "string", "enum": ["ask", "edits", "auto", "full"], "description": "at most your cap (my_profile: applies.levels); full only where the owner allows it"},
                      "access": {"type": "string", "enum": ["open", "contained", "readonly"], "description": "its file access: contained reads and writes in its folder only, readonly changes nothing; never less than your profile's (my_profile: applies.access)"},
+                     "secrets": {"type": "array", "items": {"type": "string"}, "description": "names of secrets its program gets in its environment, among those the owner allows you (my_profile: applies.secrets); none by default"},
                      "sandbox": {"type": "boolean", "description": "Claude Code's own sandbox for its shell commands (always on when your profile says so)"},
                      "model": {"type": "string"}, "group": {"type": "string"},
                      "remote": {"type": "boolean", "description": "Claude Code: Remote Control (the owner follows it from claude.ai/code); never on when your profile says off"}}, "required": ["name"]}},
@@ -217,7 +218,7 @@ def client_tool(eng, name, a):
     if name == "my_profile":
         return eng.call("GET", "/client/whoami")
     if name == "start_session":
-        body = {k: a[k] for k in ("name", "tool", "place", "repo", "prompt", "worktree", "level", "access", "sandbox", "model",
+        body = {k: a[k] for k in ("name", "tool", "place", "repo", "prompt", "worktree", "level", "access", "sandbox", "secrets", "model",
                                   "group", "remote", "cwd") if k in a}
         return eng.call("POST", "/client/sessions", body)
     if name == "stop_session":

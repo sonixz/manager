@@ -37,6 +37,8 @@ import sqlite3
 import time
 from contextlib import closing
 
+from .secretgate import clean_names
+
 LEVELS = ("read", "drive")
 CAPS = ("ask", "edits", "auto")          # « full » only when the engine allows it (Loop 007); never « config »
 FULL_CAPS = CAPS + ("full",)
@@ -59,7 +61,8 @@ CREATE TABLE IF NOT EXISTS mcp_clients (
 """
 
 # The launch profile of a client's sessions: the defaults and the ceiling. « level » empty means its cap.
-DEFAULT_PROFILE = {"level": "", "remote": False, "provision": False, "access": "contained", "sandbox": False}
+DEFAULT_PROFILE = {"level": "", "remote": False, "provision": False, "access": "contained", "sandbox": False,
+                   "secrets": []}   # Loop 008: names of secrets its sessions may ask for
 REPO_ID = re.compile(r"^[0-9a-f]{8}$")
 
 
@@ -124,6 +127,10 @@ class McpClients:
         out["provision"] = bool(out["provision"])
         out["access"] = out["access"] if out["access"] in ACCESS else DEFAULT_PROFILE["access"]
         out["sandbox"] = bool(out["sandbox"])
+        try:
+            out["secrets"] = clean_names(out["secrets"])
+        except ValueError:
+            out["secrets"] = []
         return out
 
     def _profile_check(self, p: dict, cap: str) -> str:
@@ -148,6 +155,7 @@ class McpClients:
             raise ValueError("profile access: " + ", ".join(ACCESS))
         if not isinstance(out["sandbox"], bool):
             raise ValueError("profile sandbox: true or false")
+        out["secrets"] = clean_names(out["secrets"])
         out["level"] = lvl
         return json.dumps(out, ensure_ascii=False)
 
