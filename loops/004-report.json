@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-004",
+  "summary": "manAIger 0.4.0: a client from outside. The owner makes one in one request (POST /mcp-clients); its token is written once in <home>/mcp-clients/<id>.token (0600, folder 0700) and the engine keeps only its SHA-256; the answer gives the command for the tunnel (mcp_agents.py --client <id> --home --port), with no key in it. Level read: list_sessions, session_status, read_screen, reduced and masked. Level drive: also my_profile, start_session (Claude Code or Codex, in one of the places the owner named, at most its cap, with a first message), send_to_session, wait_for_session, stop_session. Every stop (the owner's, an agent's, a client's) is recorded: who, when, why, what the session was doing, its masked last screen. Agents can stop their own sessions and give a child its first message (finding M8); the owner's stop can take a whole family (finding M9's stop). Carried from Agent Manager GD at a268bea. 172 tests offline; one panel test fails in a clean environment, as it does at 0.3.0. The client's command was run as a tunnel runs it, against an engine with a stand-in agent. No real tunnel, no real agent. Not pushed. The commit the lab would pin: 7d12ca6 (the code is that of cd79a98; the report's own commit changes no code).",
+  "delivered": [
+    "Clients from outside: manager/mcp_clients.py carried from a268bea (levels read and drive, cap ask/edits/auto, profile level and remote, places, revoke, authenticate by digest, mask); owner's routes GET and POST /mcp-clients, POST /mcp-clients/<id>/set and /revoke, each client listed with its command.",
+    "The /client routes: whoami, sessions (list, start), sessions/<id> (one, screen, send, stop); opened only by a client's token; the owner's and the sessions' tokens get 401 there.",
+    "The MCP process's outside face: mcp_agents.py --client <id> [--home] [--port]; 3 tools at read, 8 at drive, none once revoked.",
+    "What a client reads: no folder, command or tmux name; messages, screens and stop records masked with the engine's own token, the sessions' and the clients' digests and the usual key shapes; blank rows under a screen left out.",
+    "A client's start: Claude Code or Codex only, in one of its places (by name), level lowered to its cap and said in notes, first message in words (no slash command, no « ! » line, at most 4000 characters), running limit checked first.",
+    "A recorded stop for a client, an agent (POST /sessions/<id>/stop-by, stop_session through MCP) and the owner (POST /sessions/<id>/stop with reason and descendants leave/refuse/cascade); stopped shown until resume, restart or restart_session; GET /sessions/<id>/final.",
+    "An agent's start_session takes prompt, its child's first message.",
+    "Settings MANAGER_CLIENT_MAX_RUNNING (default 2, 0 no limit) and MANAGER_CLIENT_GIT (default off), in config.py, .env.example and the README; Claude Code sessions denied the mcp-clients folder; a client's sessions denied git push, merge and rebase by default.",
+    "Store columns client, stopped_at, stopped_by, stopped_by_name, stop_reason, final_state (the source's names), added when missing.",
+    "Version 0.4.0; README, SECURITY, ARCHITECTURE (two diagrams updated, one sequence diagram added), PRODUCT, STATUS, BACKLOG, CLAUDE.md, THIRD_PARTY_NOTICES, the front page, docs/run-loop-004.md, devlog/loop-004.html and its card."
+  ],
+  "changedFiles": [
+    "loops/004-mission.md",
+    "loops/004-report.json",
+    "manager/mcp_clients.py",
+    "manager/mcp_agents.py",
+    "manager/api.py",
+    "manager/sessions.py",
+    "manager/store.py",
+    "manager/tokens.py",
+    "manager/config.py",
+    "manager/__main__.py",
+    "manager/__init__.py",
+    "pyproject.toml",
+    ".env.example",
+    "tests/python/test_clients.py",
+    "tests/python/test_agents_mcp.py",
+    "tests/python/test_tokens.py",
+    "tests/python/test_config.py",
+    "README.md",
+    "SECURITY.md",
+    "ARCHITECTURE.md",
+    "PRODUCT.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "CLAUDE.md",
+    "THIRD_PARTY_NOTICES.md",
+    "index.html",
+    "docs/run-loop-004.md",
+    "devlog/loop-004.html",
+    "devlog/index.html"
+  ],
+  "decisions": [
+    "Confirmed by the owner's directive of 2026-12-23: carry the desktop app's client model; this loop is the client and the recorded stop, then the memory per session, then repositories.",
+    "PROPOSED, THE OWNER'S TO DECIDE: how many sessions a client may have running. MANAGER_CLIENT_MAX_RUNNING, default 2, counting its sessions and those started under them; 0 lifts it (the desktop app sets no limit). Reason: 1 GB machine, one Claude Code session weighed 274 MB.",
+    "PROPOSED, THE OWNER'S TO DECIDE: a client's sessions may not push or merge by default (MANAGER_CLIENT_GIT=off; the desktop app lets them); the owner's per-session choice wins either way.",
+    "PROPOSED, THE OWNER'S TO DECIDE: places (folders the owner names for a client, shown by name only) until repositories come.",
+    "Proposed: the owner's stop is recorded too and takes descendants, leave by default (today's behaviour).",
+    "Proposed: a client's first message is at most 4000 characters, the engine's limit for any first message (the source allowed 8000).",
+    "Proposed: masking knows the engine's own token, the sessions' and the clients' by their digests (there is no vault here).",
+    "Deviation: the mission was saved as rendered (7fb4eb1), then three of its lines were put in English and without the vendor's name (1b7fa60) because tools/check_public.py refuses French quotes and vendor names in tracked files; nothing else changed. The renderer's last warnings were word overlaps (client, session, conversation) between out-of-scope lines and the promise; no out-of-scope line weakens the promise."
+  ],
+  "tests": [
+    {
+      "command": "env -i HOME=<scratch> PATH=/usr/local/bin:/usr/bin:/bin TMUX_TMPDIR=<scratch> python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
+      "result": "passed",
+      "notes": "Final run on the documented code: 172 tests, OK, 30 skipped (the panel's tests without Textual, and the real Claude Code run). An earlier run of 169 (before the 3 config tests) was OK too."
+    },
+    {
+      "command": "the same, with Textual 8.2.8 in a scratch virtual environment",
+      "result": "failed",
+      "notes": "Final run: 172 ran, 1 failed, 7 skipped (same result in an earlier run of 169). The failure is test_panel's test_a_session_screen_says_it_is_a_view_and_passes_the_menu_keys; it failed 5 times of 5 alone, and fails the same way at 986ae02 (0.3.0) from an archive of that commit: in a clean environment with an empty HOME the shell's notice about sudo fills the screen the test reads. Not caused by this loop; in BACKLOG and Known limits."
+    },
+    {
+      "command": "python3 -m unittest tests.python.test_clients",
+      "result": "passed",
+      "notes": "13 tests: token file and digest, the command's tools by level and after revoke, a read client masked and refused, a drive client's start in its place with its cap and first message, refusals that make nothing, places and profile checked, its own family only, interrupt, wait masked, the running limit, git rights by default, the owner's recorded stop, a source database with its clients table."
+    },
+    {
+      "command": "python3 -m unittest tests.python.test_agents_mcp tests.python.test_tokens tests.python.test_config",
+      "result": "passed",
+      "notes": "New: an agent stops its child (recorded), not itself, its parent or a stranger; its first message reaches the child; stop-by in another session's name refused; the two settings read and refused with their variable."
+    },
+    {
+      "command": "uvx ruff check . ; uvx ruff format --check (files written here) ; uvx mypy",
+      "result": "passed",
+      "notes": "ruff: all checks passed; format: the new and typed files formatted; mypy: no issues in 27 source files (mcp_clients.py added to the carried modules' override)."
+    },
+    {
+      "command": "python3 tools/check_public.py ; python3 tools/check_public.py <git archive of 7d12ca6>",
+      "result": "passed",
+      "notes": "In the worktree: one finding, .git:1, the worktree's own .git file (the tool walks the folder when .git is not a folder). On the archive of the commit: nothing found. tools/make_public.py cannot run in a worktree (it reads .git/index)."
+    },
+    {
+      "command": "a test engine (MANAGER_PORT=8741, socket mgr-loop004, its own data folder, a stand-in claude) driven by the owner's HTTP requests and the client's command copied from the listing, run over stdio with no MANAGER_ variable",
+      "result": "passed",
+      "notes": "Transcript in docs/run-loop-004.md: the command holds no key; 3 then 8 tools; a start at read refused with what would allow it; the session started in its place, level lowered and said, first message on its command line; a key-shaped string masked; shell, folder and slash command refused; the stop recorded with who and why; revoked: token file gone, 401, no tool. The engine was stopped with manager stop, by its record."
+    },
+    {
+      "command": "a real tunnel (the vendor's tunnel client) and a real assistant driving a client; a real Claude Code or Codex session started by a client",
+      "result": "not_run",
+      "notes": "Out of scope of this loop and needs the owner's go."
+    },
+    {
+      "command": "the suite on Python 3.13 and in CI",
+      "result": "not_run",
+      "notes": "Only Python 3.12.3 was run in this loop; nothing was pushed, so CI did not run."
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The owner's three decisions: the running limit and its default, git push and merge by default, places until repositories come.",
+    "A real tunnel and a real assistant on a client; a real Codex session.",
+    "Not carried from the source's client: sessions lent by the owner, experts, the Second Brain, MCP servers given to a session, provisioning.",
+    "A client's token file is readable by a session's program (same user, as the engine's: finding M10); Codex and shells get no deny rule.",
+    "The one-screen panel test that fails with an empty HOME (also at 0.3.0).",
+    "The suite on Python 3.13 and CI on the branch."
+  ],
+  "recommendedNextSteps": [
+    "The owner decides the three settings above, then accepts or not.",
+    "The hosted lab pins 7d12ca6 on its bench and adds a line for each client tool to its MCP check; then a tunnel's command on the bench, with the owner's go.",
+    "Next loop, by the directive: each session's own access to the memory (M1, M9's limits in the API, M10).",
+    "Then repositories and GitHub, with a client starting in a repository as well as in a place."
+  ],
+  "reportedAt": "2026-12-23",
+  "submittedBy": "Claude Code (Claude Opus 5.5), Agent Manager session « Manager — client mode for an outside assistant »",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}
