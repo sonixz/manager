@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-007",
+  "summary": "manAIger 0.7.0: launch parameters for a client's sessions (step B of the hosted lab's harness map). The owner can let a client start sessions at the level full, with no permission prompts, only where two keys are turned: the engine's setting MANAGER_CLIENT_FULL (off by default, read from the environment at start, never changeable through the API), which says the machine is a sandbox, and the cap full that only the owner's token sets on that client. With the setting off, full is refused and a stored full acts as auto, kept and said. As root, where Claude Code refuses full, a Claude Code session gets auto with a note. A client's profile now holds a file access (contained by default, as the owner described it; open; readonly) and the sandbox, as the floor of every session it starts; start_session takes access and sandbox within them, and what is raised is said in notes. The owner's API says what applies to each client (applies, in GET /mcp-clients, GET /mcp-clients/<id> and my_profile: M13). The report answers how an unattended session should run and how the engine could stop needing the memory's owner token. Tested against stand-ins; not pushed; the commit the lab would pin is 688b1a3.",
+  "delivered": [
+    "mcp_clients.py: the cap full allowed only when MANAGER_CLIENT_FULL is on; a stored full shown and given as auto when it is off (cap_note), and kept through an edit; the profile gains access (contained by default) and sandbox.",
+    "config.py, manager config, .env.example, README: MANAGER_CLIENT_FULL (on or off, off by default).",
+    "sessions.py: client_start takes access and sandbox, never below the profile; level full within the cap, auto for Claude Code as root; a sandbox that cannot run refuses the start before anything is made; client_applies, one description of what applies to a client, used by the owner's API and my_profile.",
+    "api.py: applies in GET /mcp-clients; GET /mcp-clients/<id> (new).",
+    "mcp_agents.py: start_session takes access and sandbox; its level list includes full; its description says what is lowered and that questions are refused when nobody is asked.",
+    "tests/python/test_launch.py (9 tests); test_clients.py updated for the profile's two new keys and the refusal of full.",
+    "Documents: README (launch parameters, applies, the setting), SECURITY (full for a client), ARCHITECTURE, STATUS, BACKLOG, index.html, docs/run-loop-007.md, devlog/loop-007.html; version 0.7.0."
+  ],
+  "changedFiles": [
+    "loops/007-mission.md",
+    "loops/007-report.json",
+    "manager/mcp_clients.py",
+    "manager/sessions.py",
+    "manager/api.py",
+    "manager/mcp_agents.py",
+    "manager/config.py",
+    "manager/__main__.py",
+    "manager/__init__.py",
+    "pyproject.toml",
+    ".env.example",
+    "tests/python/test_launch.py",
+    "tests/python/test_clients.py",
+    "README.md",
+    "SECURITY.md",
+    "ARCHITECTURE.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "index.html",
+    "docs/run-loop-007.md",
+    "devlog/loop-007.html",
+    "devlog/index.html"
+  ],
+  "decisions": [
+    "Confirmed (the owner's words relayed on 2026-12-23, evening): sessions of the outside assistant without permission prompts as a parameter, on a machine that is a sandbox; contained to their folder by default, a refusal and not a question outside it; for dedicated machines and responsible professionals.",
+    "Proposed: full for a client needs two keys, the engine's setting MANAGER_CLIENT_FULL (an environment setting, not a field of the API: a stolen or misused owner token cannot turn a workstation into a sandbox; whoever installs the machine says it) and the cap full set by the owner's token per client. Alternative left: a field only the owner's token sets, alone — one key, and the same token that drives everything.",
+    "Proposed: contained as a client's default access (the owner's description); the owner sets open or readonly per client. Existing clients without the key become contained.",
+    "Proposed: as root, a Claude Code session asking full gets auto with a note instead of a session that dies at its start.",
+    "Not built: a level that never asks (dontAsk). Claude Code 2.1.357's help says --permission-prompts none works with --print only, so it does not apply to the engine's interactive sessions; dontAsk needs a list of what is allowed beforehand, the owner's to decide, tried with the real tool."
+  ],
+  "tests": [
+    {
+      "command": "env -i HOME=<scratch> PATH=/usr/local/bin:/usr/bin:/bin TMUX_TMPDIR=<scratch> python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
+      "result": "passed",
+      "notes": "205 run, all passed, 30 skipped; after the last change to the code."
+    },
+    {
+      "command": "the same with the scratch venv's python (Textual 8.2.8)",
+      "result": "passed",
+      "notes": "205 run, all passed (0 failed), 7 skipped."
+    },
+    {
+      "command": "python3 -m unittest tests.python.test_launch",
+      "result": "passed",
+      "notes": "9 tests: full refused without the setting, full given with it, auto as root, a stored full kept, access as a floor, the sandbox as a floor (its presence simulated), applies in the owner's API and my_profile, the setting read."
+    },
+    {
+      "command": "uvx ruff check . ; uvx ruff format tests/python/test_launch.py ; uvx mypy",
+      "result": "passed",
+      "notes": "ruff clean; mypy: no issues in 32 source files."
+    },
+    {
+      "command": "python3 tools/check_public.py on a copy of the tracked and new files",
+      "result": "failed",
+      "notes": "2 findings, the same two as Loop 006, both in loops/006-mission.md as saved (French owner words, a vendor's name); nothing in Loop 007's files."
+    },
+    {
+      "command": "Real run: python3 -m manager serve in env -i, port 8744, socket mgr-loop007, its own data folder, MANAGER_CLIENT_FULL=on, stand-ins for claude and codex first in PATH; a driver over HTTP and the client's MCP process from its listed command",
+      "result": "passed",
+      "notes": "docs/run-loop-007.md: a client at cap full, profile contained; applies from GET /mcp-clients/<id>; start_session at full asking open: started with --dangerously-skip-permissions, contained given and said, the deny rules and the two keys in its settings; a second at auto, readonly: --permission-mode auto; cap config refused. The engine stopped with manager stop, its tmux server ended, the port free."
+    },
+    {
+      "command": "The real Claude Code at full under an ordinary user; Claude Code's sandbox with bwrap and socat",
+      "result": "not_run",
+      "notes": "Never in tests; bwrap and socat are not on this machine; the owner's go and the lab's machine."
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The owner's decisions: accept Loops 004 to 007; Loop 007's proposals (two keys for full, contained by default, auto as root).",
+    "The two public-check findings in loops/006-mission.md, before anything is pushed.",
+    "Pushing Loops 005 to 007, a pull request to main, CI, the merge and the tag: only on the owner's word in this session.",
+    "The memory without the archivist's owner token (the answer below); a level that never asks; push and merge per client; the ask level's flag value (default is not among 2.1.357's listed choices, manual is): to check with a real start.",
+    "Answer to the lab's question on the memory's owner token: with the engine and every session one ordinary user, a session's script can read the file MANAGER_MEMORY_TOKEN_FILE names (deny rules stop Claude Code's own tools only). Proposed, in order: (1) a narrower token from the archivist, which may only make and revoke accesses whose name starts with « manager · » at propose_items at most — a change in the archivist, none in the engine but the file it reads; a leak then gives what sessions already get; (2) the lab making each access and handing it to the engine — the owner token never on the agents' user, but children started by agents and clients do not pass through the console, so the engine would have to call the console back, which is (1) with one more hop; (3) the engine as a user of its own, apart from the sessions' user (sessions started through runuser or sudo -u), which closes M10 for every token and key — the lasting answer, the largest change. Until then, on a machine where agents are an ordinary user, run the engine without MANAGER_MEMORY_URL and let the console make the accesses as today.",
+    "Answer to the lab's question on unattended sessions: run them at full on a machine set as a sandbox, under an ordinary user, contained (and with the sandbox once bwrap and socat are in the image). --permission-prompts none is for --print only and does not apply to the engine's interactive sessions. A session at auto can still ask. A sixth level with dontAsk belongs in the engine once the owner decides what is allowed beforehand and it is tried with the real tool.",
+    "The lab's M14 to M16 (backlog)."
+  ],
+  "recommendedNextSteps": [
+    "What the lab must set: agents under an ordinary user first; then MANAGER_CLIENT_FULL=on in the manager's environment; the client's cap full (POST /mcp-clients/<id>/set {\"cap\": \"full\"}) and its profile access (contained by default) and sandbox (only once bwrap and socat are in the image); the console's tunnel form reads applies from GET /mcp-clients/<id>; the warning Claude Code shows at its first use of full is accepted in the agents' user settings (skipDangerousModePermissionPrompt), which the engine's per-session settings file does not write.",
+    "The owner says, in this session, whether the branch goes to main; the lab then pins 688b1a3 or the merge.",
+    "One real session at full on the lab's machine, by the owner's assistant, contained, in a repository."
+  ],
+  "reportedAt": "2026-12-23",
+  "submittedBy": "Claude Code (Claude Opus 5.5), Agent Manager session « Manager — client mode for an outside assistant »",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}
