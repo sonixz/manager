@@ -43,7 +43,19 @@ VARIABLES = {
     "them (default 2); 0: no limit",
     "MANAGER_CLIENT_GIT": "on: a client's sessions may git push, merge and rebase by default; off (default): they may "
     "not until the owner allows it for a session",
+    "MANAGER_MEMORY_URL": "the archivist's address, e.g. http://127.0.0.1:8770: each Claude Code or Codex session then "
+    "gets an access of its own to the memory (empty, the default: none)",
+    "MANAGER_MEMORY_TOKEN_FILE": "an absolute path: the file that holds the archivist's owner token (read at each call, "
+    "never given to a session)",
+    "MANAGER_MEMORY_LEVEL": "a session's level in the memory: read, propose_items (default) or propose_changes",
+    "MANAGER_MEMORY_NAME": "the memory's server name, as an agent sees it (default memory)",
 }
+
+MEMORY_LEVELS = ("read", "propose_items", "propose_changes")
+DEFAULT_MEMORY_LEVEL = "propose_items"
+DEFAULT_MEMORY_NAME = "memory"
+MEMORY_URL_OK = re.compile(r"^https?://[A-Za-z0-9.\-\[\]:]+(:[0-9]{1,5})?/?$")
+SERVER_NAME_OK = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 DEFAULT_CLIENT_MAX_RUNNING = 2
 ON_OFF = {"on": True, "yes": True, "true": True, "1": True, "off": False, "no": False, "false": False, "0": False}
@@ -83,6 +95,10 @@ class Config:
     host_sample: str
     client_max_running: int = DEFAULT_CLIENT_MAX_RUNNING
     client_git: bool = False
+    memory_url: str = ""
+    memory_token_file: str = ""
+    memory_level: str = DEFAULT_MEMORY_LEVEL
+    memory_name: str = DEFAULT_MEMORY_NAME
 
     @property
     def token_path(self) -> str:
@@ -152,6 +168,25 @@ def load(env=None) -> Config:
             raise ConfigError(f"{var}: {raw!r} is not on or off")
         client_git = ON_OFF[raw.strip().lower()]
 
+    raw, var = setting("MEMORY_URL", env)
+    memory_url = raw.strip().rstrip("/")
+    if memory_url and not MEMORY_URL_OK.match(memory_url):
+        raise ConfigError(f"{var}: {raw!r} is not an address (http://host:port, no path)")
+    raw, var = setting("MEMORY_TOKEN_FILE", env)
+    memory_token_file = _expand(raw.strip(), env) if raw else ""
+    if memory_token_file and not os.path.isabs(memory_token_file):
+        raise ConfigError(f"{var}: {raw!r} is not an absolute path")
+    if memory_url and not memory_token_file:
+        raise ConfigError("MANAGER_MEMORY_TOKEN_FILE: needed with MANAGER_MEMORY_URL (the file of the archivist's owner token)")
+    raw, var = setting("MEMORY_LEVEL", env)
+    memory_level = raw.strip() or DEFAULT_MEMORY_LEVEL
+    if memory_level not in MEMORY_LEVELS:
+        raise ConfigError(f"{var}: {raw!r} is not one of {', '.join(MEMORY_LEVELS)}")
+    raw, var = setting("MEMORY_NAME", env)
+    memory_name = raw.strip() or DEFAULT_MEMORY_NAME
+    if not SERVER_NAME_OK.match(memory_name) or memory_name == "manager":
+        raise ConfigError(f"{var}: {raw!r} is not a server name (letters, digits, dash, underscore; not manager)")
+
     return Config(
         host=host,
         port=port,
@@ -160,4 +195,8 @@ def load(env=None) -> Config:
         host_sample=host_sample,
         client_max_running=client_max_running,
         client_git=client_git,
+        memory_url=memory_url,
+        memory_token_file=memory_token_file,
+        memory_level=memory_level,
+        memory_name=memory_name,
     )

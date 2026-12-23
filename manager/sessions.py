@@ -12,6 +12,7 @@ import subprocess
 import shutil
 
 from .mcp_clients import CAPS as CLIENT_CAPS, McpClients, _sha, mask, place_name
+from .memory import Memory, MemoryUnavailable
 from .store import Store
 from .tmux import CONF, PREFIX, Tmux
 from .tokens import SessionTokens
@@ -163,6 +164,7 @@ class Sessions:
         self.tokens = SessionTokens(store.path)   # each session's own key to the API (tokens.py)
         self.mcp_clients = McpClients(store.path, self.home)   # clients from outside (Loop 004)
         self._client_lock = threading.Lock()   # a client's limit is checked and its session made as one step
+        self.memory: Memory | None = None   # Loop 005: the archivist, when the owner names one (set by __main__)
 
     # ---------------------------------------------------------------- launching
     def remote_name(self, rec: dict) -> str:
@@ -481,7 +483,11 @@ class Sessions:
                  # the engine's API token: with it an agent could call the app's own routes (change its level, Loop 27)
                  "/" + os.path.join(os.path.abspath(self.home), "runtime") + "/**",
                  # Loop 004: the clients' tokens (each one opens the /client routes)
-                 "/" + os.path.join(os.path.abspath(self.home), "mcp-clients") + "/**"]
+                 "/" + os.path.join(os.path.abspath(self.home), "mcp-clients") + "/**",
+                 # Loop 005: the sessions' own memory tokens (each one speaks in a session's name)
+                 "/" + os.path.join(os.path.abspath(self.home), "memory") + "/**"]
+        if self.memory:   # the archivist's owner token: with it an agent could make or revoke any access
+            paths.append("/" + os.path.abspath(self.memory.token_file))
         out = [f"Read({p})" for p in paths] + [f"Edit({p})" for p in paths]
         if rec and rec.get("id"):
             rights = self.git_rights(rec)
@@ -543,10 +549,70 @@ class Sessions:
 
     # ---------------------------------------------------------------- the agents' MCP server (Loop 6C)
     def _servers(self, rec: dict) -> dict:
-        """The MCP servers an agent session gets: manager itself (6C)."""
+        """The MCP servers an agent session gets: manager itself (6C) and, Loop 005, the memory with its own access."""
         out = {}
         out["manager"] = {"type": "stdio", "command": sys.executable or "python3", "args": [AGENTS_MCP]}
+        if self._ensure_memory(rec) and self.memory:
+            out[self.memory.name] = self.memory.server(rec["id"])
         return out
+
+    # ---------------------------------------------------------------- Loop 005: each session's own memory access
+    def memory_label(self, rec: dict) -> str:
+        """The access's name in the archivist, after the session and where it comes from (Agent Manager GD's
+        brain_label): « Parent › Child #id6 », « Client › Session #id6 », or the session's name for the owner's."""
+        origin = ""
+        if rec.get("client"):
+            try:
+                origin = self.mcp_clients.get(rec["client"])["name"]
+            except KeyError:
+                origin = "a client"
+        elif rec.get("parent"):
+            origin = (self.store.get(rec["parent"]) or {}).get("name", "")
+        tail = " #" + rec["id"][:6]
+        body = f"{origin} › {rec['name']}" if origin else rec["name"]
+        room = 60 - len("manager · ") - len(tail)
+        return (body if len(body) <= room else body[:room - 1] + "…") + tail
+
+    def _ensure_memory(self, rec: dict) -> bool:
+        """At each launch of a Claude Code or Codex session: its own access, kept if it has one, made if not. On a
+        failure the session starts without the memory and its record says why. True when it has one."""
+        if not rec.get("id") or rec.get("tool") not in ("claude", "codex"):
+            return False
+        r = self.store.get(rec["id"]) or rec
+        if not self.memory:
+            return False
+        if r.get("memory") == "off":
+            if r.get("memory_note") != "not given: the owner started it without the memory":
+                self.store.update(rec["id"], memory_note="not given: the owner started it without the memory")
+            return False
+        if r.get("brain_client") and os.path.isfile(self.memory.token_path(rec["id"])):
+            return True
+        try:
+            cid = self.memory.connect(rec["id"], self.memory_label(r))
+        except (MemoryUnavailable, OSError) as e:
+            self.store.update(rec["id"], brain_client="", memory_note="not given: " + str(e)[:160])
+            return False
+        self.store.update(rec["id"], brain_client=cid, memory_note="")
+        return True
+
+    def _memory_revoke(self, sid: str) -> None:
+        """Takes the session's access back (archive, remove, a start that failed): its token file goes at once."""
+        rec = self.store.get(sid) or {}
+        if self.memory:
+            note = self.memory.revoke(sid, rec.get("brain_client") or "")
+        else:   # the setting was taken away since: the file goes, the archivist cannot be told
+            try:
+                os.remove(os.path.join(self.home, "memory", sid + ".token"))
+            except OSError:
+                pass
+            note = "the archivist is no longer set: the access stays in its list" if rec.get("brain_client") else ""
+        if rec.get("brain_client"):
+            self.store.update(sid, brain_client="", memory_note=("taken back" + (": " + note if note else ""))[:200])
+
+    def memory_of(self, rec: dict) -> dict:
+        """What a session's record says of its memory: whether it has an access, and why not."""
+        given = bool(rec.get("brain_client"))
+        return {"given": given, "note": "" if given else (rec.get("memory_note") or "")}
 
     def _claude_mcp(self, rec: dict) -> list[str]:
         folder = os.path.join(self.home, "sessions", rec["id"])
@@ -624,7 +690,7 @@ class Sessions:
     def create(self, name: str, tool: str, cwd: str, grp: str = "", width: int = 160, height: int = 48,
                worktree: bool = False, parent: str = "", brief: bool = False, remote: bool | None = None,
                level: str = "", model: str = "", role: str = "", access: str = "", extra_dirs: list | None = None,
-               os_sandbox: bool = False, first: str = "", client: str = "") -> dict:
+               os_sandbox: bool = False, first: str = "", client: str = "", memory: bool | None = None) -> dict:
         if tool not in TOOLS:
             raise ValueError(f"unknown tool: {tool}")
         need_program(tool)   # before any record or tmux session: nothing is left of a refused start
@@ -649,6 +715,10 @@ class Sessions:
         self.store.update(rec["id"], level=level, model=model, role=role, client=client, access=self.access_for(access or self._group_access(grp), parent),
                           extra_dirs=json.dumps(self._clean_dirs(extra_dirs or [])),
                           os_sandbox=int(self.os_sandbox_for(os_sandbox, parent)))
+        if memory is None:   # Loop 005: not said: a child follows its parent, otherwise the memory when it is set
+            memory = not (parent and (self.store.get(parent) or {}).get("memory") == "off")
+        if not memory:
+            self.store.update(rec["id"], memory="off")
         rec = self.store.get(rec["id"])
         if remote is None:  # not said: a child follows its parent (the orchestrator's children too), else no
             remote = bool(parent and (self.store.get(parent) or {}).get("remote_control"))
@@ -673,6 +743,7 @@ class Sessions:
             self.tmux.new_session(self.tmux_name(rec["id"]), cwd, cmd,
                                   env=self.session_env(rec["id"]), width=width, height=height)
         except Exception:
+            self._memory_revoke(rec["id"])
             self.store.delete(rec["id"])
             raise
         if first and tool == "claude" and first.startswith("/"):
@@ -760,6 +831,7 @@ class Sessions:
                 "branch": self.branch(rec["cwd"]),
                 "exit_status": exit_status,
                 "stopped": self._stopped_info(rec, state),
+                "memory": self.memory_of(rec),
                 "tmux": self.tmux_name(rec["id"]), "attached": bool(t and t.attached),
                 "command": t.pane_command if t else ""}
 
@@ -919,6 +991,7 @@ class Sessions:
 
     def remove(self, sid: str) -> None:
         self.tokens.revoke(sid)   # its key stops working at once
+        self._memory_revoke(sid)   # Loop 005: and its access to the memory
         self.tmux.kill(self.tmux_name(sid))
         self.store.delete(sid)
         shutil.rmtree(os.path.join(self.home, "sessions", sid), ignore_errors=True)
@@ -931,10 +1004,11 @@ class Sessions:
     # Carried from agent-manager-gd's engine/sessions.py at a268bea (client_view, client_screen, client_text,
     # client_start, client_owns, client_reaches, stoppable_by, _stop_recorded, stop_by, _stopped_info, _clear_stop),
     # cut: no loans, no experts, no Second Brain, no repositories (« places » instead), no cloud machines.
-    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client", "parent", "stopped")
+    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client", "parent", "stopped", "memory")
 
     def known_secret_hashes(self) -> set:
-        """SHA-256 of the secrets this engine knows: its own token, the sessions' tokens, the clients' tokens. What a
+        """SHA-256 of the secrets this engine knows: its own token, the sessions' tokens, the clients' tokens, the
+        memory's tokens (Loop 005). What a
         client reads is masked with them (never kept in clear)."""
         known = self.tokens.digests() | self.mcp_clients.digests()
         try:
@@ -942,6 +1016,17 @@ class Sessions:
                 known.add(_sha(f.read().strip()))
         except OSError:
             pass
+        # Loop 005: the sessions' memory tokens and the archivist's owner token
+        folder = os.path.join(self.home, "memory")
+        files = [os.path.join(folder, f) for f in (os.listdir(folder) if os.path.isdir(folder) else []) if f.endswith(".token")]
+        for path in files + ([self.memory.token_file] if self.memory else []):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    value = f.read().strip()
+            except OSError:
+                continue
+            if value:
+                known.add(_sha(value))
         return known
 
     def client_view(self, s: dict) -> dict:
@@ -1245,6 +1330,9 @@ class Sessions:
         if not conv and d["tool"] == "claude":
             raise ValueError("no conversation recorded yet for this session")
         rec = self.store.add((name or d["name"] + " (fork)").strip()[:60], d["tool"], d["cwd"], d["grp"], parent=sid)
+        if (self.store.get(sid) or {}).get("memory") == "off":   # Loop 005: a fork follows the session it copies
+            self.store.update(rec["id"], memory="off")
+            rec = self.store.get(rec["id"])
         self.tmux.new_session(self.tmux_name(rec["id"]), rec["cwd"], self.command_for(rec, "fork", conv),
                               env=self.session_env(rec["id"]))
         return self.get(rec["id"])
@@ -1294,6 +1382,7 @@ class Sessions:
         """Out of the way but never forgotten: the record and every conversation id stay (History)."""
         self.get(sid)
         self.tokens.revoke(sid)
+        self._memory_revoke(sid)   # Loop 005: brought back, it gets a new one
         self.tmux.kill(self.tmux_name(sid))
         self.store.update(sid, archived=1, archived_at=time.time())
         return self.get(sid)
@@ -1390,7 +1479,12 @@ class Sessions:
         for g in self.store.groups():
             groups.append({"name": g["name"], "folded": bool(g["folded"]), "level": g.get("level", ""), "access": g.get("access", ""),
                            "sessions": [s for s in items if s["grp"] == g["name"]]})
-        return {"groups": groups}
+        return {"groups": groups, "limits": self.limits(), "memory": self.memory.describe() if self.memory else {"on": False}}
+
+    def limits(self) -> dict:
+        """Finding M9: the limits the engine applies to the sessions agents open, said by the engine itself."""
+        return {"children_running_under_one_session": MAX_RUNNING_CHILDREN, "depth": MAX_DEPTH,
+                "client_running": self.client_max_running}
 
     def move(self, sid: str, grp: str, index: int) -> None:
         self.get(sid)

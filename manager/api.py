@@ -66,7 +66,8 @@ def make_handler(sessions: Sessions, token: str):
                                    (bool(b["remote"]) if "remote" in b else None),
                                    str(b.get("level", "")), str(b.get("model", "")), "",
                                    str(b.get("access", "")), b.get("extra_dirs") or [],
-                                   bool(b.get("os_sandbox", False)), str(b.get("first", "")))
+                                   bool(b.get("os_sandbox", False)), str(b.get("first", "")),
+                                   memory=(bool(b["memory"]) if "memory" in b else None))
 
         def _as_session(self, method: str, parts: list, url, me: str) -> None:
             """What a session may do with its own token: look at every session, start sessions of its own (they become

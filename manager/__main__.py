@@ -17,6 +17,7 @@ import time
 from . import config, engine
 from .api import VERSION, load_token, port_free, serve
 from .client import Client, EngineError
+from .memory import Memory
 from .sessions import Sessions
 from .store import Store
 from .tmux import Tmux
@@ -52,6 +53,8 @@ def run_serve(cfg: config.Config) -> int:
     sessions.port = cfg.port
     sessions.client_max_running = cfg.client_max_running  # Loop 004: clients from outside
     sessions.client_git = cfg.client_git
+    if cfg.memory_url:   # Loop 005: each session's own access to the memory
+        sessions.memory = Memory(cfg.memory_url, cfg.memory_token_file, cfg.home, cfg.memory_level, cfg.memory_name)
     try:
         srv = serve(sessions, load_token(cfg.home), cfg.port)
     except OSError as e:
@@ -168,6 +171,8 @@ def run_stop(cfg: config.Config) -> int:
 def run_config(cfg: config.Config) -> int:
     print(f"host={cfg.host}\nport={cfg.port}\nhome={cfg.home}\ntmux_socket={cfg.socket}")
     print(f"client_max_running={cfg.client_max_running}\nclient_git={'on' if cfg.client_git else 'off'}")
+    print(f"memory_url={cfg.memory_url or 'off'}\nmemory_token_file={cfg.memory_token_file}")
+    print(f"memory_level={cfg.memory_level}\nmemory_name={cfg.memory_name}")
     return 0
 
 
