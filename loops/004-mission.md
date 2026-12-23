@@ -4,7 +4,7 @@
 > Project: `manager` · Loop: `loop-004` · Repository: existing — inspect before changing · Size: large
 
 ## Objective
-Give manager what Agent Manager GD calls a client from outside: an assistant that is not a process of this machine (ChatGPT through OpenAI's tunnel, which starts a command) reaches the engine through `mcp_agents.py --client <id>`, with a token of its own read from a 0600 file, never the engine's. A client has one of two levels: read (list, status, screen: reduced and masked) or drive (also its profile, start a Claude Code or Codex session of its own in a folder the owner named for it with a first message, write to its own sessions, wait, stop or interrupt them). Every stop through MCP — a client's and an agent's (finding M8) — is recorded: who, when, why, what it was doing and its last screen; an agent also gets a first message at a start. Version 0.4.0.
+Give manager what Agent Manager GD calls a client from outside: an assistant that is not a process of this machine (ChatGPT through its vendor's tunnel, which starts a command) reaches the engine through `mcp_agents.py --client <id>`, with a token of its own read from a 0600 file, never the engine's. A client has one of two levels: read (list, status, screen: reduced and masked) or drive (also its profile, start a Claude Code or Codex session of its own in a folder the owner named for it with a first message, write to its own sessions, wait, stop or interrupt them). Every stop through MCP — a client's and an agent's (finding M8) — is recorded: who, when, why, what it was doing and its last screen; an agent also gets a first message at a start. Version 0.4.0.
 
 ## Context
 - manager 0.3.0 (986ae02) has seven MCP tools for the agents it starts, each with its session's own token (tokens.py, api.py _as_session); no client from outside, no level, no /client route (loop0 repository, saas/docs/agent-manager-restudy.md section H, read 2026-12-23).
@@ -16,7 +16,7 @@ Give manager what Agent Manager GD calls a client from outside: an assistant tha
 - A live Agent Manager GD runs on the build machine (port 8790, socket agmgd, its data folder): tests use their own port, socket, data folder and stand-ins, never a real agent nor a real key.
 
 ## Request (user’s words)
-> 2026-12-23, relayed by the hosted lab's session (loop0 repository, saas/docs/engine-directives.md): « la prochaine portion, là, ce serait vraiment de s'assurer que les MCP fonctionnent […] que les endpoints MCP pour le manager sont là […] puis qu'on a […] nos features de Agent Manager GD. Puis, on s'attaque au tunnel ». With the desktop app, « GPT, c'est sa seule porte d'entrée ». And: « la gestion des repos, celle-là, on doit la faire » (a later loop).
+> 2026-12-23, relayed by the hosted lab's session (loop0 repository, saas/docs/engine-directives.md), in English: the next part is really to make sure the MCP servers work, that the manager's MCP endpoints are there, and that we have our features of Agent Manager GD; then we take on the tunnel. With the desktop app, the assistant is his only way in. And: the management of repositories has to be done (a later loop).
 
 ## The promise — mandatory
 The product's promise makes these mandatory. They are in scope even if the loop is small.
@@ -62,7 +62,7 @@ These items were not completed according to the previous report. They are not do
 - Each session's own access to the memory (M1, M9's limits in the API, M10): the next loop.
 - Repositories, GitHub, provisioning: the loop after.
 - Lending a running conversation to an outside assistant; experts; the MCP catalogue; the vault; the orchestrator; cloud machines.
-- Starting OpenAI's tunnel-client or any real tunnel; a real Claude Code or Codex session.
+- Starting the vendor's tunnel client or any real tunnel; a real Claude Code or Codex session.
 
 ## Loop contract
 Follow the loop described in `LOOP.md` at the repository root: **Mission** → **Discover** → **Plan** → **Build** → **Validate** → **Document** → **Report**. If `LOOP.md` is missing, say so in your report and follow these steps anyway.
