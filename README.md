@@ -10,16 +10,18 @@ agent start and steer agents of its own,** and a panel in the terminal to see an
 [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md)
 
 manAIger is the engine of Agent Manager GD, a desktop app, extracted into a repository of its own. It is young:
-version 0.5.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
+version 0.6.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
 - the sessions as a narrow tree on the left;
 - the selected session on the right, as its real terminal: what you type there reaches the agent;
 - one key, Ctrl+Space, moves between the two.
 
 One command is enough: when no engine runs, the panel starts one in the background. Everything else goes through its
-HTTP API, with `curl` or your own client. Since 0.4.0 an assistant outside the machine (ChatGPT, through its vendor's
+HTTP API, with `curl` or your own client. Since 0.4.0 an assistant outside the machine (through a
 tunnel, which starts a command) can be given a client of its own, with a level, and drive sessions through MCP:
 [below](#a-client-from-outside). Since 0.5.0, when you name an archivist (a memory with an MCP server), each Claude
-Code or Codex session gets an access of its own to it: [below](#each-session-its-own-access-to-the-memory).
+Code or Codex session gets an access of its own to it: [below](#each-session-its-own-access-to-the-memory). Since
+0.6.0 a repository is connected with a key of its own, and a client the owner allowed can create one on GitHub:
+[below](#repositories-and-github).
 
 ![The panel: the tree on the left; on the right a real Claude Code session asks before writing a file, and the answer is typed there](devlog/img/loop-003-b-approval.png)
 
@@ -31,20 +33,24 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   records in SQLite; their state from the agents' own hooks; a local HTTP API for everything done to a session; an
   MCP server with eight tools, through which an agent starts children, writes to them and stops them; a token per
   session, checked by the engine; clients from outside, each with its own token and a level, through the same MCP
-  program; a record of every stop; each session's own access to the memory (an archivist); the panel in the
-  terminal.
-- **How it was checked:** 184 tests, offline (Python 3.12 for 0.5.0; 3.13 in earlier loops), with and without the panel's library (the
+  program; a record of every stop; each session's own access to the memory (an archivist); repositories connected
+  with a key of their own, used by the sessions in their folder, and repositories created on GitHub in recorded steps,
+  by the owner or a client he allowed; the panel in the terminal.
+- **How it was checked:** 196 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
   ([docs/run-loop-002a.md](docs/run-loop-002a.md)), and in two panes, with vim and with a real Claude Code session
   answered in its own pane ([docs/run-loop-003.md](docs/run-loop-003.md)); a client's command run as a tunnel runs
   it, against an engine with a stand-in agent ([docs/run-loop-004.md](docs/run-loop-004.md)); sessions given their own
-  access by a real archivist, a child's proposal filed in its own name ([docs/run-loop-005.md](docs/run-loop-005.md)); one real Claude Code session that listed the sessions, started a
+  access by a real archivist, a child's proposal filed in its own name ([docs/run-loop-005.md](docs/run-loop-005.md));
+  repositories connected, checked, cloned and created through a client's MCP process, against stand-ins for GitHub's
+  CLI, ssh-keygen and the SSH host ([docs/run-loop-006.md](docs/run-loop-006.md)); one real Claude Code session that listed the sessions, started a
   shell child and wrote to it, and was refused by the engine on a session not its own
   ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)). The engine and the panel also started on Python 3.14
   on another machine; the tests run on 3.14 in CI only.
-- **What was not tried:** a real Codex session; a real tunnel and a real assistant driving a client; the tests on Python 3.10, 3.11 and 3.14 on a machine of ours (CI runs
+- **What was not tried:** a real Codex session; a real tunnel and a real assistant driving a client; the real
+  GitHub CLI, a real deploy key and GitHub itself (stand-ins only); the tests on Python 3.10, 3.11 and 3.14 on a machine of ours (CI runs
   them); macOS and native Windows.
 - **What it is not:** safe on a network (below), or a terminal emulator of its own: the session pane is tmux,
   drawn by your own terminal.
@@ -60,13 +66,13 @@ which calls the engine on 127.0.0.1. The engine's HTTP is never what the tunnel 
 
 ## A client from outside
 
-An assistant that is not a process of this machine (ChatGPT through its vendor's tunnel, for one) is given a
+An assistant that is not a process of this machine (through a tunnel that starts a command, for one) is given a
 **client**: an id, a token of its own and a level. The owner makes it with the engine's token:
 
 ```sh
 TOKEN=$(manager token)
 curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/mcp-clients \
-  -d '{"name": "ChatGPT", "level": "drive", "cap": "edits", "places": ["/home/you/code/shop"]}'
+  -d '{"name": "Assistant", "level": "drive", "cap": "edits", "places": ["/home/you/code/shop"]}'
 ```
 
 The answer holds the client's `id` and its `command`, the one line to give the tunnel:
@@ -75,8 +81,8 @@ process reads the client's token from `<home>/mcp-clients/<id>.token` (0600); th
 
 | Level | Tools |
 |---|---|
-| `read` | `list_sessions`, `session_status`, `read_screen`: every session, reduced (no folder, no command) and masked |
-| `drive` | the three, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session` |
+| `read` | `list_sessions`, `session_status`, `read_screen`: every session, reduced (no folder, no command) and masked; `list_repos`, `repo_status`: the repositories ticked for it |
+| `drive` | the five, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session`, `plan_repo`, `create_repo` |
 
 A drive client starts Claude Code or Codex (never a shell) only in its **places**, the folders the owner named for it
 (it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`), with an optional first
@@ -86,8 +92,10 @@ reads is masked: the engine's tokens, the sessions' and the clients' (by their d
 (best effort). How many of its sessions may run at once, and whether they may push and merge, are two settings below.
 
 `GET /mcp-clients` lists the clients with their command; `POST /mcp-clients/<id>/set` changes the name, level, cap,
-places and profile (`level`, `remote`); `POST /mcp-clients/<id>/revoke` deletes the token file and the next call gets
-401.
+places, repositories (`repos`, ids) and profile (`level`, `remote`, `provision`); `POST /mcp-clients/<id>/revoke`
+deletes the token file and the next call gets 401. A revoked client is no longer in that list: `GET
+/mcp-clients?revoked=1` lists the revoked ones, and `DELETE /mcp-clients/<id>` removes one of them from the store
+(one that is not revoked is refused: revoke it first).
 
 **Every stop is recorded** since 0.4.0, whoever asks (the owner, an agent, a client): who, when, why, what the
 session was doing and its last screen. The session shows `stopped` until it starts again; `GET
@@ -121,6 +129,58 @@ MANAGER_MEMORY_URL=http://127.0.0.1:8770 MANAGER_MEMORY_TOKEN_FILE=/path/to/arch
 
 `GET /tree` says whether the memory is on (address, level, name; never the token) and the limits the engine applies to
 the sessions agents open (`limits`).
+
+## Repositories and GitHub
+
+Since 0.6.0. **A repository is connected by its SSH address**, and the engine makes a key for it alone:
+
+```sh
+curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/repos -d '{"url": "git@github.com:you/shop.git"}'
+```
+
+- The private key stays in `<home>/keys/<id>/` (0600, folder 0700); the answer holds the **public key**, where to add
+  it (`key_page`) and what it opens: on GitHub a deploy key opens that one repository; any other SSH host gets the
+  same ed25519 key, and what it opens is that host's business.
+- `POST /repos/<id>/check` runs `git ls-remote` with that key only (`IdentitiesOnly`, the engine's own
+  `known_hosts`): `waiting`, `failed` with what to do, or `connected`. `rotate` makes a new key, `DELETE` disconnects
+  (the key is deleted, the folder kept, and the answer reminds you to delete the deploy key).
+- `POST /repos/<id>/clone` (`{"path": …}`, or `<home>/repos/<name>`) clones with its key and never writes over a folder
+  that is not empty; `GET /repos/<id>/branches` gives the base branch and, for each other, how far it is from it and
+  where it is checked out, read from the disk.
+- **A session in the repository's folder** (its clone, a folder inside it or a worktree of it) gets that key, and no
+  other, as `GIT_SSH_COMMAND`: `POST /sessions` with `"repo": "<id>"` starts it in the clone. A session elsewhere gets
+  no key. A client's session, or one started under it, gets a key only for a repository ticked for that client.
+
+**The GitHub CLI is yours** (`MANAGER_GH`, `gh` by default). You sign it in yourself, in a terminal you see, as the
+engine's user; `GET /github` gives the command (`gh auth login --hostname github.com --web --git-protocol ssh`) and
+says whom it is signed in as, with which scopes, and where it keeps its token. The engine runs `gh` without a shell,
+without `GH_TOKEN` or `GITHUB_TOKEN`, never types the sign-in and never reads the token. With it:
+`POST /repos/<id>/deploy-key` (`{"write": false}`) adds the public key as the repository's deploy key and reads it back
+from GitHub's API.
+
+*On a machine without a keyring* (a server, a container), `gh` keeps its token in a plain file of your home folder
+(`~/.config/gh/hosts.yml`, or `$GH_CONFIG_DIR`). The engine says so (`"storage": "file"` and a note), denies Claude Code
+sessions that folder, and never reads it; it cannot keep a program run as the same user from reading it. Only sessions
+run as another user would (not done).
+
+**A client may create a repository** when you allow it: its profile says `"provision": true`, its level is `drive`,
+and your policy names at least one root folder:
+
+```sh
+curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/provision/policy \
+  -d '{"roots": ["/home/you/code"], "public": false, "write": false}'
+```
+
+`plan_repo` says what would be done and changes nothing: every check (its permission, the root, the name, private or
+public, a deploy key that may write, gh signed in, the account, GitHub, the folder, the connection, GitHub's host key),
+each failed one with what to do. `create_repo` runs the steps **create, folder, connect, host_key, deploy_key, clone,
+check, give**, records each, and stops at the first that fails with why; the same call again goes on from there.
+The repository is private unless your policy allows public; its deploy key reads only unless your policy allows
+writing; a repository that exists on GitHub, a folder that is not empty and a connection that exists are refused
+before anything is made; a visibility is never changed. GitHub's SSH host keys come from its API (through `gh`, over
+HTTPS) into the engine's `known_hosts` before the first SSH contact, and a known key that differs stops it. At the
+end the repository is ticked for the client, and `start_session` with `"repo"` works there. `repo_status` gives the
+steps, or a repository's branches; `GET /provisions` lists them all for you.
 
 ## First steps on a fresh machine
 
@@ -287,6 +347,8 @@ tmux -L manaiger attach -t am_<id>        # the session's terminal, from a termi
   levels; see [A client from outside](#a-client-from-outside).
 - **The memory** (since 0.5.0): each Claude Code or Codex session's own access to an archivist, made at its launch and
   taken back at its archive or removal; see [above](#each-session-its-own-access-to-the-memory).
+- **Repositories** (since 0.6.0): a key of their own, checked, cloned, their branches, given to the sessions in their
+  folder; deploy keys and new repositories through your own `gh`; see [above](#repositories-and-github).
 - **A token per session:** a session's program gets a token of its own, never the engine's. With it, an agent may
   look at every session, start children, write to its own children and bring back an ended session; the engine
   refuses the rest, whatever the client says.
@@ -294,7 +356,7 @@ tmux -L manaiger attach -t am_<id>        # the session's terminal, from a termi
   selected session's real terminal. The tree is a client of the local API, like `curl`, and changes nothing the API
   does not.
 
-Not here: a terminal emulator inside the panel, cloud machines, repositories and deploy keys, experts, an MCP catalog,
+Not here: a terminal emulator inside the panel, cloud machines, experts, an MCP catalog,
 secrets, an orchestrator, voice, a session lent to a client. They stay in Agent Manager GD; some may come back, each in a loop of its own.
 
 ## Commands
@@ -338,9 +400,12 @@ Environment variables only, all optional, checked at start. [`.env.example`](.en
 | `MANAGER_MEMORY_TOKEN_FILE` | none (needed with the address) | an absolute path: the file holding the archivist's owner token; read at each call, never given to a session |
 | `MANAGER_MEMORY_LEVEL` | `propose_items` | a session's level in the memory: `read`, `propose_items` or `propose_changes` |
 | `MANAGER_MEMORY_NAME` | `memory` | the memory's server name, as an agent sees it (its tools are `mcp__<name>__…`) |
+| `MANAGER_GH` | `gh` | the GitHub CLI the engine runs for you: a command name or an absolute path; its sign-in is yours |
+
+What you set while it runs (the provisioning policy) is kept in the engine's database, in a `settings` table.
 
 Inside a session it started, the engine sets `MANAGER_SESSION`, `MANAGER_SESSION_TOKEN`, `MANAGER_HOME` and
-`MANAGER_PORT`. The older names `AGMGD_*` are still read when the `MANAGER_*` one is not set, except inside a session
+`MANAGER_PORT`, and in a connected repository's folder `GIT_SSH_COMMAND` and `MANAGER_REPO`. The older names `AGMGD_*` are still read when the `MANAGER_*` one is not set, except inside a session
 of Agent Manager GD (where `AGMGD_SESSION` is set), because there they describe that app's own engine.
 
 ## Beside Agent Manager GD
@@ -364,7 +429,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 184 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 196 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 

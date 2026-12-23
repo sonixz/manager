@@ -10,6 +10,9 @@
 - **archivist** (the owner's own repository, MIT License, Copyright (c) 2026 sonixz): `manager/memory_relay.py`
   (Loop 005) follows the shape of its stdio relay, `archivist/mcp/relay.py`, given an address and a token file instead
   of the archivist's data folder. The way a session is given its access follows Agent Manager GD's `engine/brain.py`.
+- In Loop 006, `manager/repos.py`, `manager/gh.py` and `manager/provision.py` were carried from agent-manager-gd's
+  `engine/repos.py`, `engine/gh.py` and `engine/provision.py` at commit `a268bea`, under the same licence, then cut
+  (no Windows paths, no reading aside in a pool, no copies to remove, folders shown to a client by their root's name).
 
 ## What the engine uses at run time
 

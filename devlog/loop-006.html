@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 006 · Repositories and GitHub · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 006 · 2026-12-23 · not accepted by the owner yet</p>
+<h1>Repositories and GitHub, from outside too</h1>
+<p class="meta">manAIger 0.6.0: a key per repository, used by the sessions in its folder; the owner's own GitHub CLI;
+and an assistant he allowed creating a repository in steps that resume.</p>
+
+<h2>What started it</h2>
+<div class="card">
+<p><strong>2026-12-23 · The owner's word</strong>, relayed by the hosted lab's session (said in French, put in English
+here): we would only have to work on our endpoints in the manager, and then we would have almost our whole system.
+The next row of the directive: repositories and GitHub; connect a repository and check it, one deploy key a
+repository, branches; create a repository, public or private, in recorded steps that can be taken up again; a session
+started in a repository with git using that repository's key; all of it through MCP for a client the owner allowed,
+under a policy he sets beforehand.</p>
+<p><strong>The same evening, a principle</strong> (relayed, put in English): the manager has just its MCP endpoints;
+it has nothing to do with any one assistant or vendor. The engine's wording now names none.</p>
+</div>
+<p>Repositories and their keys had stayed in the desktop app (the hosted lab's M4). Its <code>repos.py</code>,
+<code>gh.py</code> and <code>provision.py</code> were carried and cut.</p>
+
+<h2>The shape</h2>
+<ul>
+<li><strong>A key per repository.</strong> <code>POST /repos</code> with an SSH address makes a key for it alone, in the
+engine's folder (0600); the answer gives the public key, where to add it and what it opens. The check runs
+<code>git ls-remote</code> with that key only.</li>
+<li><strong>The key follows the folder.</strong> A session whose folder is the repository's clone, a folder inside it
+or one of its worktrees gets <code>GIT_SSH_COMMAND</code> with that key's path, and no other key; a session elsewhere
+gets none. A client's session gets a key only for a repository ticked for that client.</li>
+<li><strong>The owner's <code>gh</code>.</strong> Signed in by him, in a terminal he sees. The engine runs it without a
+shell and without a token in its environment, keeps nothing of <code>gh auth status</code> but the account, the scopes
+and where the token is kept, and says so plainly when that is a plain file.</li>
+<li><strong>A client creates a repository</strong> when the owner's policy names a root and its profile says
+<code>provision</code>: <code>plan_repo</code> checks everything and makes nothing; <code>create_repo</code> runs eight
+steps (create, folder, connect, host key, deploy key, clone, check, give), records each, and the same call goes on
+from the one that failed.</li>
+<li><strong>A settings table</strong> keeps the owner's policy; <strong>revoked clients</strong> are listed on demand
+(<code>?revoked=1</code>) and removed (<code>DELETE /mcp-clients/&lt;id&gt;</code>).</li>
+</ul>
+
+<h2>The run, against stand-ins</h2>
+<p>The engine started as <code>manager serve</code> in an empty environment, on its own port, socket and folder; stand-ins
+for <code>ssh-keygen</code>, <code>gh</code> and the SSH host first in its PATH. The full transcript is
+<a href="../docs/run-loop-006.md">docs/run-loop-006.md</a>. In short:</p>
+<pre><code>POST /repos/&lt;id&gt;/check         -&gt; failed: add it as a deploy key, then check again
+POST /repos/&lt;id&gt;/deploy-key    -&gt; found: true, write: false
+POST /repos/&lt;id&gt;/check         -&gt; connected
+session in the clone: git fetch origin  -&gt; FETCH-42, with that key
+session elsewhere: GIT_SSH_COMMAND=[]
+create_repo newapp   -&gt; partial, stopped at deploy_key (the stand-in refused it once)
+create_repo newapp   -&gt; done, eight steps; repo create called once
+start_session repo=newapp -&gt; running, repo newapp
+DELETE /mcp-clients/&lt;id&gt; -&gt; 403 until revoked, then removed with its token file</code></pre>
+<p>After the run, the two private keys and the token the stand-in prints were searched for in the transcript, the
+engine's log and its database: none found.</p>
+
+<h2>Choices made, and the owner's to decide</h2>
+<ul>
+<li>Deploy keys <strong>read only by default</strong> in the provisioning policy (the desktop app writes by default):
+it matches a client's sessions not pushing by default.</li>
+<li>The key follows the folder; <code>MANAGER_GH</code> names the CLI; a settings table for what is set at run time; a
+revoked client removed in two steps.</li>
+<li>A gap from Loop 004 met on the way: a client's session may start children in any folder. Because the key follows
+the folder, a session under a client now gets a key only for a repository ticked for that client.</li>
+</ul>
+
+<h2>What the code can and cannot do about gh's token</h2>
+<p>On a machine without a keyring, <code>gh</code> keeps its token in a plain file of the owner's home folder. The engine
+says so (<code>GET /github</code>: <code>"storage": "file"</code> and a note), never reads it, never passes a token to
+<code>gh</code>, and denies Claude Code sessions that folder. It cannot stop a program run as the same user from reading
+the file: only sessions run as another user would.</p>
+
+<h2>What went wrong on the way</h2>
+<ul>
+<li>Four tests of earlier loops failed after the change, each for an intended reason (new tools, a new profile key,
+two modules no longer left out); they were updated.</li>
+<li>The run's driver read a provisioning's id as an object; fixed, and the run started again from a clean folder.</li>
+<li>The public check refused the name of one git host the desktop app handles apart (keys on an account, RSA). Its
+special case was left out: every host other than GitHub gets the same ed25519 key. The mission, saved before, still
+names it, and quotes the owner in French; a mission is never edited, so the owner decides.</li>
+<li>The hosted lab first said a revoked client « stays in the list »; it does not (it vanishes from it). What was
+built fits the corrected finding: list the revoked ones on demand, remove one.</li>
+</ul>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>Run</th><th class="num">Ran</th><th>Result</th></tr>
+<tr><td>Full suite, Python 3.12.3, without the panel's library</td><td class="num">196</td><td>passed, 30 skipped</td></tr>
+<tr><td>Full suite, with the panel's library (Textual 8.2.8)</td><td class="num">196</td><td>1 failed (<code>test_programs</code>, a timing test; passed alone 3 of 3), 7 skipped</td></tr>
+<tr><td><code>test_repos</code> (new, stand-ins for ssh-keygen, gh and the SSH host)</td><td class="num">12</td><td>passed</td></tr>
+<tr><td><code>ruff check</code>, format of the new files, <code>mypy</code> (32 files)</td><td></td><td>clean</td></tr>
+<tr><td>The run against stand-ins</td><td></td><td>every step as expected</td></tr>
+</table></div>
+
+<h2>What is left</h2>
+<ul>
+<li>The real GitHub CLI, a real deploy key and GitHub itself (owner's go).</li>
+<li>Keys and gh's token readable by a session's own program (same user, M10).</li>
+<li>The hosted lab's M13 to M16 (a client's limits in the owner's API, its calls as a list, a client process without its
+token ending with an error, a level for a client's own sessions), in the backlog.</li>
+</ul>
+
+<h2>Next</h2>
+<p>The owner decides: accept Loops 004 to 006, and whether this branch goes to <code>main</code>.</p>
+</main>
+</body>
+</html>

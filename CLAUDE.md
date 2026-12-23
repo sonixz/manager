@@ -35,7 +35,8 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
   source's layout and long lines; change them by whole methods.
   New modules (`config.py`, `tokens.py`, `client.py`, `__main__.py`, `memory.py`, `memory_relay.py`, `panel/`,
   `tools/`) are `ruff format`ted and
-  type-checked.
+  type-checked. So are `repos.py`, `gh.py` and `provision.py`, carried in Loop 006 from the source at `a268bea` and
+  formatted then.
 - Only `manager/panel/app.py` and `manager/panel/tree.py` import Textual (`tests/python/test_panel_command.py`); the
   panel talks to the engine through `manager/client.py`, never by importing the engine's modules.
 - The panel's tmux commands go through `Tmux.run` or `manager/panel/layout.tmux_argv` (both add `-L <socket>`); never
@@ -49,8 +50,15 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
 - A session's token opens only `api.py`'s `_as_session` routes; anything new is the owner's unless added there with a
   test in `tests/python/test_tokens.py`.
 - A client's token opens only `api.py`'s `_client` routes (`/client/…`), by level; a new one needs a test in
-  `tests/python/test_clients.py`. A client never gets a folder path, a command, a tmux name or a token in an answer.
+  `tests/python/test_clients.py` (its repository routes: `tests/python/test_repos.py`). A client never gets a folder
+  path, a command, a tmux name, a key or a token in an answer.
 - The archivist's owner token (`MANAGER_MEMORY_TOKEN_FILE`) is read by `memory.py` only, at each call, and never
   written, logged or put in a session's configuration, command line or environment; a session's memory token lives in
   `<home>/memory/` only. A change there needs a test in `tests/python/test_memory.py`.
+- A repository's private key lives in `<home>/keys/<id>/` only; answers carry its public key or fingerprint, a
+  session's environment its path. The engine never reads the GitHub CLI's token and never types its sign-in.
+- Tests never make a real SSH key and never run the real `gh`: they use `tests/python/standins/` (`ssh-keygen`, `gh`,
+  `ssh` as the host), first in the PATH or named by `MANAGER_GH`.
+- The engine names no vendor and no tunnel: it has its MCP endpoints, and whatever starts its client command is the
+  client's business.
 - English everywhere; no owner quotes or machine paths in code (`tools/check_public.py`).

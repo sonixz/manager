@@ -1,22 +1,63 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 005, 2026-12-23 (Loops 004 and
-005 not accepted by the owner yet).
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 006, 2026-12-23 (Loops 004,
+005 and 006 not accepted by the owner yet; 005 and 006 are on the branch only, not pushed).
 
 ## In one line
 
-Version 0.5.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.6.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
-extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded.
+extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
+since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
 Since this loop:
-- **each Claude Code or Codex session gets its own access to the memory** when the owner names an archivist: made at
-  its launch, given through a relay that holds only its token, taken back at its archive or removal; a child has its
-  own;
-- `GET /tree` says the limits the engine applies to the sessions agents open, and whether the memory is on.
+- **a repository is connected with a key of its own**, checked with that key only, cloned, its branches read; a
+  session in its folder gets that key and no other;
+- **the owner's GitHub CLI** adds a deploy key and creates a repository; the engine never types its sign-in and never
+  reads its token, and says where `gh` keeps it;
+- **a client the owner allowed creates a repository through MCP** (`list_repos`, `plan_repo`, `create_repo`,
+  `repo_status`, `start_session` with `repo`), under a policy set beforehand, in eight recorded steps that the same
+  call takes up again after a failure;
+- revoked clients are listed on demand and can be removed (M12); a `settings` table keeps the owner's policy.
 
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
-client yet. The memory was tried with the real archivist and stand-in agents; no real agent has used it through the
-engine yet.
+client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
+stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 006
+
+The directive's third row, relayed by the hosted lab's session on 2026-12-23. The run is
+[docs/run-loop-006.md](docs/run-loop-006.md); the tests are `tests/python/test_repos.py`, with the stand-ins of
+`tests/python/standins/` (`ssh-keygen`, `gh`, and `ssh` as the host serving local bare repositories to deploy keys
+only).
+
+| What | How it was verified |
+|---|---|
+| Connecting a repository makes a key in `keys/<id>/` (0600, folder 0700) and answers its public key only; the check says « add it as a deploy key » until the host knows it, then `connected`, and the host saw only that key | `test_repos.py`, the run |
+| The owner's `gh` adds the public key as a read-only deploy key and reads it back from GitHub's API | `test_repos.py`, the run |
+| Clone into a folder (never one that is not empty), the folder's branch and origin, the branches with how far each is from the base; disconnect deletes the key, keeps the folder, reminds of the deploy key | `test_repos.py`, the run |
+| A session started with `repo` (or in a worktree of the clone) has `GIT_SSH_COMMAND` naming that key, and `git fetch` in it reaches the host with it; a session elsewhere has none; a folder outside the repository with `repo` named is refused | `test_repos.py`, the run (`FETCH-42`, `GIT_SSH_COMMAND=[]`) |
+| A client's session gets a key only for a repository ticked for it: one not ticked is refused by name, and a place that is another repository's clone starts without its key | `test_repos.py` |
+| Provisioning is off until the owner names a root and the client's profile says `provision`: the plan says what the owner does; a read client may not plan | `test_repos.py` |
+| `create_repo` makes a private repository, its folder in the root, its key, GitHub's host keys in the engine's `known_hosts`, a read-only deploy key, the clone (empty: « its first push makes main »), the check, and ticks it for the client; `start_session` with `repo` works there; the same call again makes nothing more | `test_repos.py`, the run |
+| A deploy key refused once by GitHub leaves the provisioning `partial`, stopped at that step with why; the same call finishes it, and the repository is made once | `test_repos.py`, the run |
+| A repository that exists on GitHub, a folder that is not empty, public and write not allowed by the policy are refused before anything is made; a root in the engine's folder or through a link is refused | `test_repos.py` |
+| No private key and no `gh` token (the stand-in prints one in `gh auth status`) in any answer, the database or the log; what a client reads has no path and no key | `test_repos.py`, and the run's outputs searched |
+| A revoked client is listed with `?revoked=1` and removed with its token file; one that is not revoked is refused | `test_repos.py`, the run |
+| `MANAGER_GH` is read and checked (a command name or an absolute path) | `test_repos.py` |
+| The client's MCP process lists 5 tools at level read and 12 at drive, and drives `list_repos`, `plan_repo`, `create_repo`, `repo_status`, `start_session` with `repo` | `test_repos.py`, `test_clients.py`, the run |
+
+Tests: 196, offline (12 new). Full runs on Python 3.12.3:
+- without the panel's library: 196 run, all passed, 30 skipped;
+- with it (Textual 8.2.8): 196 run, 1 failed, 7 skipped. The failure, `test_programs`' « a program that ended reads
+  exited with its status », found no exit status once (the hosted lab's M6 is the same test); run alone three times
+  right after, it passed each time; this loop changed nothing it uses. The one-screen panel test that fails with an
+  empty HOME passed in that run. That run was made before the last change (the special case of one git host left
+  out of `repos.py`); the run without the panel's library, made after it, passed.
+
+Lint (`ruff check`), format of the new files, `mypy` (32 files, the three new modules typed): clean.
+`tools/check_public.py` on a copy of the files: two findings, both in `loops/006-mission.md` as it was saved (the
+owner's words in French, and a git host's name in its scope); a mission is never edited afterwards, so they are left
+for the owner to decide (see the report).
 
 ## Verified in Loop 005
 
@@ -189,7 +230,13 @@ rename and the tokens), 4 left out; 155 not carried because their module was not
 - No real agent has used the memory through the engine yet; the run used stand-ins with the real archivist.
 - A client's token file can be read by a session's program, as the engine's can (same user); Claude Code sessions
   have deny rules on the folder, Codex and shells none. Masking is best effort.
-- A client starts sessions in places (folders) only, until repositories come; it cannot be lent a running session.
+- A client cannot be lent a running session.
+- Repositories and GitHub were tried with stand-ins only: the real `gh` (its wording changes between versions), a
+  real deploy key and GitHub itself were not.
+- On a machine without a keyring, `gh` keeps its token in a plain file of the same user: any program a session runs
+  can read it (M10). A repository's private key is readable the same way; Claude Code is denied both folders.
+- A deploy key with write access lets a session push whatever its git rights say (those deny rules meet Claude Code's
+  own tools only); the policy gives read-only keys by default.
 - No real tunnel and no real assistant have driven a client yet.
 - In a clean environment (HOME empty) the one-screen panel's test of the session screen fails, at 0.3.0 too.
 - A session's program runs as the same user and could still read `runtime/api_token` from the data folder; Claude

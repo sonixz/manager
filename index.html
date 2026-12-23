@@ -109,7 +109,7 @@
 <main id="top">
 
 <div class="wrap hero">
-  <p class="eyebrow">Open source · local · version 0.5.0</p>
+  <p class="eyebrow">Open source · local · version 0.6.0</p>
   <h1>Your coding agents, in a tmux server of their own.</h1>
   <p class="lede">manAIger runs Claude Code, Codex and shell sessions on your machine, keeps them alive when you close
   the terminal, tells you which one works, waits or is done, and lets an agent hand work to agents of its own,
@@ -123,7 +123,7 @@
     <li>Linux and WSL</li>
     <li>A panel in the terminal, in two panes</li>
     <li>Engine: Python standard library only</li>
-    <li>184 tests, offline</li>
+    <li>196 tests, offline</li>
     <li>MIT</li>
   </ul>
 </div>
@@ -159,6 +159,11 @@
         <h3>The memory, per session</h3>
         <p>Name an archivist, and each Claude Code or Codex session gets an access of its own to it at its start,
         taken back when it is archived or removed. A child has its own; no session ever holds the memory's owner key.</p>
+      </li>
+      <li>
+        <h3>A key per repository</h3>
+        <p>Connect a repository and the engine makes a key for it alone; a session in its folder uses that key and no
+        other. With your own GitHub CLI, an assistant you allowed can create a repository in steps that resume.</p>
       </li>
       <li>
         <h3>Rules the engine keeps</h3>
@@ -241,6 +246,8 @@
           their own session's token; give an assistant outside a <strong>client</strong> of its own, with a level.</li>
           <li><strong>Record every stop</strong>: who, when, why, and what the session was doing.</li>
           <li>Give each session <strong>its own access to the memory</strong> (an archivist), and take it back.</li>
+          <li>Connect <strong>repositories</strong>, each with a key of its own, checked and cloned with it; add its
+          deploy key and create new ones with your own <code>gh</code>, whose token it never reads.</li>
           <li>Read <strong>token usage</strong> from the tools' own logs, and memory and processor from
           <code>/proc</code>.</li>
           <li>Say <strong>what is missing</strong>: a tool that is not installed is refused before any session is
@@ -260,6 +267,8 @@
           <li>Its tests use stand-ins for the agents. <strong>Real Claude Code sessions</strong> were run twice: one
           listed, started a shell child, wrote to it, and was refused on a stranger; one was answered in the panel's
           session pane. No real Codex session yet.</li>
+          <li>Repositories and GitHub were tried against <strong>stand-ins</strong> only: no real <code>gh</code>,
+          no real key, no GitHub yet.</li>
         </ul>
       </div>
     </div>

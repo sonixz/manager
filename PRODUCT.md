@@ -13,6 +13,9 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
   unless it is given the owner's own key.
 - An agent started by the manager does not see the owner's memory, or sees it only through its parent's access: what
   it files carries its parent's name, and taking the parent away cuts the whole family.
+- A session that works in a repository needs a way to push and pull that opens that repository only; and an
+  assistant that starts a new project needs a repository made for it, without the owner at the keyboard and without
+  the owner's GitHub key in its hands.
 - **Assumption:** the people who feel this most run Claude Code and Codex side by side on one Linux or WSL machine.
 
 ## Users
@@ -25,7 +28,9 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | A client program (the panel is the first; maybe the Godot app later) | calls the local API with the owner's token | the panel since Loop 002 |
 | A real Claude Code session | listed, started a shell child, wrote to it, was refused on a stranger | tried once, Loop 002 ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)) |
 | An agent with the memory | searches the owner's memory and proposes items to it, under an access of its own session, through the server the engine gives it | Loop 005, with a real archivist and stand-in agents ([docs/run-loop-005.md](docs/run-loop-005.md)) |
-| An assistant outside the machine (ChatGPT through its vendor's tunnel) | a client the owner made: at level read it looks; at level drive it starts Claude Code or Codex in the places named for it, with a first message, writes to them, waits, stops them | Loop 004, with a stand-in agent and no real tunnel ([docs/run-loop-004.md](docs/run-loop-004.md)) |
+| An assistant outside the machine (through a tunnel that starts a command) | a client the owner made: at level read it looks; at level drive it starts Claude Code or Codex in the places named for it, with a first message, writes to them, waits, stops them | Loop 004, with a stand-in agent and no real tunnel ([docs/run-loop-004.md](docs/run-loop-004.md)) |
+| A session in a repository | fetches and pushes with that repository's own key, given by the engine because its folder is the repository's | Loop 006, against a stand-in host ([docs/run-loop-006.md](docs/run-loop-006.md)) |
+| An assistant allowed to create repositories | plans and creates a private GitHub repository in a root the owner named, with a read-only deploy key, then starts sessions in it; a step that fails is taken up again by the same call | Loop 006, with stand-ins for GitHub's CLI and host |
 
 ## Value
 
@@ -36,6 +41,8 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
   set, and that the owner revokes in one request.
 - Every agent with the owner's memory, under its own name, given and taken back by the engine, without ever holding
   the memory's owner key.
+- A key per repository, used only by the sessions in that repository's folder; new repositories made under rules the
+  owner set beforehand, with his own GitHub sign-in, which the engine never reads.
 - Agents that delegate within limits the engine enforces: a child never above its parent's level or file access, at
   most two levels deep and four running under one root, and a session's token writes only to its own children.
 
@@ -100,6 +107,16 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 - A start never waits more than 5 s on the memory; without it the session starts and says why.
 - The archivist's owner token is found in no session's file, command line or environment (tests).
 
+## Measurable goals (Loop 006)
+
+- From an SSH address to a repository the sessions can use: three requests (connect, deploy key, clone), each answered
+  in under a second against the stand-ins (docs/run-loop-006.md).
+- A client allowed to provision makes a repository in one call, eight steps recorded; after a refused step, one more
+  call finishes it, and the repository is made once (tests, the run).
+- No private key and no GitHub token in any answer, record or log (tests search them; the run's outputs too).
+- A session gets a repository's key only in that repository's folder, and a client's session only for a repository
+  ticked for it (tests).
+
 ## User journey
 
 **Diagram: from a task too big for one agent to a result the owner reads.** Scope: Loop 001, one machine, the owner
@@ -129,7 +146,7 @@ states in the tree, the child under its parent, and the session itself beside th
 
 - A web page, a native window, or a terminal emulator inside the panel (the session pane is tmux, drawn by the
   person's own terminal).
-- Cloud machines, repositories and deploy keys, experts, secrets, the orchestrator, voice (left in Agent Manager GD;
+- Cloud machines, experts, secrets, the orchestrator, voice (left in Agent Manager GD;
   each may come back by name in a loop of its own).
 - macOS and native Windows.
 

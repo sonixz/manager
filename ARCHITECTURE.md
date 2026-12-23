@@ -1,15 +1,15 @@
 # ARCHITECTURE · manAIger
 
 How manAIger is built: the engine of Loop 001, the panel of Loops 002 and 003, the clients from outside of
-Loop 004, and each session's own access to the memory of Loop 005. Every fact here was checked in the code of
-this repository (package `manager/`); the decisions it rests on are told in the devlog
-([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html),
-[Loop 004](devlog/loop-004.html), [Loop 005](devlog/loop-005.html)).
+Loop 004, each session's own access to the memory of Loop 005, and the repositories and GitHub of Loop 006. Every
+fact here was checked in the code of this repository (package `manager/`); the decisions it rests on are told in the
+devlog ([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html),
+[Loop 004](devlog/loop-004.html), [Loop 005](devlog/loop-005.html), [Loop 006](devlog/loop-006.html)).
 
 ## System context
 
 **Diagram: the engine, who talks to it, and the trust boundaries.** Scope: one Linux or WSL machine, Loops 001 to
-005. Last reviewed: 2026-12-23.
+006. Last reviewed: 2026-12-23.
 
 ```mermaid
 flowchart LR
@@ -27,10 +27,12 @@ flowchart LR
     Data["Data folder<br/>token · SQLite · state · per-launch files"]
     Logs["The agents' own logs<br/>read for token usage"]
     Proc["/proc<br/>host figures"]
+    Gh["The owner's GitHub CLI<br/>gh, signed in by the owner"]
   end
   Providers["Model providers<br/>through the agents' own logins"]
-  Assistant["An assistant outside<br/>(ChatGPT), through its vendor's tunnel"]
+  Assistant["An assistant outside<br/>through a tunnel that starts a command"]
   Archivist["The archivist (optional)<br/>the memory, its own MCP server"]
+  GitHub["GitHub, or another SSH git host<br/>repositories, deploy keys"]
 
   Owner -- "HTTP + full token" --> API
   Owner --> Panel
@@ -48,6 +50,9 @@ flowchart LR
   ClientMCP -- "HTTP + the client's token, /client only" --> API
   API -- "make, revoke an access (owner token file)" --> Archivist
   Agents -- "stdio" --> Relay -- "HTTP /mcp + the session's own token" --> Archivist
+  API -- "runs it, no shell, no token read" --> Gh -- "HTTPS, the owner's sign-in" --> GitHub
+  API -- "git over SSH, a repository's own key" --> GitHub
+  Agents -- "git over SSH, their folder's key only" --> GitHub
 ```
 
 What it shows: the engine is one process that listens on 127.0.0.1 and drives a tmux server of its own; agents run
@@ -60,12 +65,16 @@ whose MCP process is started on this machine by a tunnel's client, reads that cl
 the engine on 127.0.0.1 under `/client` only. The tunnel carries the MCP conversation, never the engine's HTTP nor a
 token. Since Loop 005 the engine may also call an archivist, when the owner names one: it makes an access for each
 Claude Code or Codex session and revokes it, with the archivist's owner token read from the owner's file; each agent
-reaches the memory through a relay of its own that holds only its session's token. What is left out: the parts that
-stay in Agent Manager GD (window, cloud machines, repositories) and the tunnel's own program (the vendor's).
+reaches the memory through a relay of its own that holds only its session's token. Since Loop 006 the engine reaches
+git hosts: it checks and clones a connected repository over SSH with that repository's own key, and gives the key's
+path to the sessions working in its folder; for GitHub it runs the owner's own `gh` (signed in by the owner, never by
+the engine) to add a deploy key and to create a repository. What is left out: the parts that stay in Agent Manager GD
+(window, cloud machines) and the program that carries a tunnel (not this engine's: the engine has its MCP endpoints
+only).
 
 ## Components and data flow
 
-**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 to 005. Last
+**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 to 006. Last
 reviewed: 2026-12-23.
 
 ```mermaid
@@ -78,10 +87,13 @@ flowchart TB
   Store["store.py<br/>sessions.sqlite3"]
   Tmux["tmux.py + tmux.conf<br/>the private server"]
   Hook["hook.py<br/>state/id.json"]
-  MCP["mcp_agents.py<br/>eight tools for agents;<br/>--client id: three or eight for a client"]
+  MCP["mcp_agents.py<br/>eight tools for agents;<br/>--client id: five or twelve for a client"]
   Clients["mcp_clients.py<br/>clients, levels, places, mask"]
   Memory["memory.py<br/>an access per session, made and revoked"]
   Relay["memory_relay.py<br/>stdio to the archivist, per session"]
+  Repos["repos.py<br/>a key per repository, check,<br/>clone, branches"]
+  Gh["gh.py<br/>the owner's gh, never its token"]
+  Prov["provision.py<br/>policy, plan, steps taken up again"]
   Extra["review.py · usage.py ·<br/>host.py · host_history.py"]
   Client["client.py<br/>the API over HTTP"]
   Engine["engine.py<br/>record, status, start, stop"]
@@ -95,6 +107,12 @@ flowchart TB
   Sessions --> Clients
   Sessions --> Memory
   Relay -. "reads memory/id.token" .-> Memory
+  Sessions --> Repos
+  API --> Prov
+  Prov --> Repos
+  Prov --> Gh
+  API --> Gh
+  Prov -. "policy in settings" .-> Store
   Sessions --> Store
   Sessions --> Tokens
   Sessions --> Tmux
@@ -112,13 +130,16 @@ flowchart TB
 | `api.py` | one `ThreadingHTTPServer` on 127.0.0.1; JSON in and out; bodies capped at 1 MB; `/health` without a token; the owner's routes with the full token; a short list of routes with a session's token | `runtime/api_token` (0600, made once) |
 | `sessions.py` | everything done to a session; children capped at their parent's level and file access, two levels deep, four running per root; since Loop 004 a client's start, view and screen, and the recorded stop (`stop_by`, the owner's `stop`) with what the session was doing | `sessions/<id>/` (Claude Code settings, MCP config, permissions log, summaries) |
 | `tokens.py` | a token per session, made with its tmux session, revoked at archive and removal | table `session_tokens` (SHA-256 digests only) |
-| `store.py` | session records, conversations, summaries, comments, groups; columns added in place, as in the source (Loop 004: `client`, `stopped_at`, `stopped_by`, `stopped_by_name`, `stop_reason`, `final_state`, the source's own names; Loop 005: `memory`, `memory_note`, and the source's `brain_client` used for the access's id) | `data/sessions.sqlite3` |
+| `store.py` | session records, conversations, summaries, comments, groups; columns added in place, as in the source (Loop 004: `client`, `stopped_at`, `stopped_by`, `stopped_by_name`, `stop_reason`, `final_state`, the source's own names; Loop 005: `memory`, `memory_note`, and the source's `brain_client` used for the access's id; Loop 006: the source's `repo_id`, now filled, and a `settings` table for what the owner sets at run time) | `data/sessions.sqlite3` |
 | `tmux.py`, `tmux.conf` | the private server by socket name, sessions `am_<id>`, `TMUX` removed from its environment | the tmux socket |
 | `hook.py` | called by the agent CLIs; writes the last event of a session; standalone, always exits 0 | `state/<id>.json` |
 | `mcp_agents.py` | the MCP server agents get (stdio, protocol 2025-06-18, server name `manager`); with `--client <id>` the outside face for a client, its tools listed by its level | nothing; an agent's reads `MANAGER_SESSION_TOKEN`, a client's reads `mcp-clients/<id>.token` |
-| `mcp_clients.py` | clients from outside (carried from the source at `a268bea`): made, changed and revoked by the owner; level read or drive, cap, places, profile; authentication by digest; `mask()` for what a client reads | table `mcp_clients` (SHA-256 digests only); `mcp-clients/<id>.token` (0600, folder 0700) |
+| `mcp_clients.py` | clients from outside (carried from the source at `a268bea`): made, changed and revoked by the owner; level read or drive, cap, places, repositories, profile (`level`, `remote`, `provision`); revoked ones listed on demand and removed (Loop 006); authentication by digest; `mask()` for what a client reads | table `mcp_clients` (SHA-256 digests only); `mcp-clients/<id>.token` (0600, folder 0700) |
 | `memory.py` | Loop 005: the archivist's routes for accesses (`POST /mcp/clients`, `DELETE /mcp/clients/<id>`) with its owner token read from `MANAGER_MEMORY_TOKEN_FILE` at each call; a timeout of 5 s; the server a session is given | `memory/<id>.token` (0600, folder 0700); the access's id in the session's record (`brain_client`) |
 | `memory_relay.py` | the memory's MCP server as a session sees it: stdio, each message posted to the archivist's `/mcp` with the session's token, read from its file at each message | nothing |
+| `repos.py` | Loop 006 (carried from the source at `a268bea`): a repository by its SSH address, a key of its own made by `ssh-keygen` (ed25519), the check (`git ls-remote` with that key only), rotate, disconnect, clone, its folder's state and branches from the disk, the repository a folder belongs to | table `repos`; `keys/<id>/` (0600, folder 0700); `keys/known_hosts` |
+| `gh.py` | Loop 006: the owner's `gh` (`MANAGER_GH`), run without a shell or `GH_TOKEN`: its state from `gh auth status` without the token line, the sign-in command for the owner, a deploy key added and read back, whether a repository exists, a new repository, GitHub's published host keys | nothing (gh keeps its own sign-in) |
+| `provision.py` | Loop 006: the owner's policy (roots, public, write, accounts); a client's plan (every check, nothing done) and its provisioning in eight recorded steps, taken up again from the one that failed | table `provisions`; the policy in `settings` |
 | `review.py`, `usage.py`, `host.py`, `host_history.py` | diffs and review comments; tokens from the agents' own logs; memory and processor from `/proc` | `data/host_history.sqlite3` |
 | `engine.py` | the engine as a process: the record it writes when it listens, telling it is this data folder's engine (pid alive with the same start mark, `/health` with the same instance id), a start in the background for the panel, a stop by that pid | `runtime/engine.json`, `runtime/engine.log` (both 0600) |
 | `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
@@ -315,6 +336,42 @@ message. Why it matters: what a child proposes carries its own name, and taking 
 What is left out: archive (takes the access back like a removal; a session brought back gets a new one), a start with
 the archivist down (the session starts without the memory and its record says why), and a stop (keeps the access).
 
+## The fourth flow: a client creates a repository, stopped midway and taken up again
+
+**Diagram: create_repo through a client's MCP process, a step refused once, the same call again.** Scope:
+`provision.py`, `repos.py`, `gh.py`, Loop 006. Last reviewed: 2026-12-23.
+
+```mermaid
+sequenceDiagram
+  participant C as Client's MCP process
+  participant E as Engine
+  participant G as Owner's gh
+  participant H as GitHub
+  C->>E: POST /client/repos plan (newapp)
+  E->>G: auth status, repo view, api meta (read only)
+  E-->>C: ready, every check, nothing made
+  C->>E: POST /client/repos (newapp)
+  E->>G: repo create newapp --private
+  G->>H: HTTPS, the owner's sign-in
+  E->>E: folder in the owner's root, its own key, GitHub's host keys
+  E->>G: repo deploy-key add key.pub
+  G-->>E: refused (an error of GitHub)
+  E-->>C: partial, stopped at deploy_key, why, call again
+  C->>E: POST /client/repos (newapp), the same call
+  E->>G: repo deploy-key add key.pub (read only)
+  E->>H: git clone over SSH, its own key, host key checked
+  E->>H: git ls-remote with that key only
+  E->>E: ticked for the client
+  E-->>C: done, eight steps
+```
+
+What it shows: the plan and every step run in the engine, under the owner's policy, with the owner's `gh`; each step
+is recorded before the next, so a failure leaves a record that the same call takes up from the step that failed
+(the repository is made once). Why it matters: a client outside the machine can make a repository without a person at
+the keyboard, and nothing is made twice or taken over. What is left out: the refusals before any step (a repository
+that exists, a folder that is not empty, public or writing not allowed by the policy) and `start_session` with
+`"repo"` afterwards (the session's git uses the new key).
+
 ## Constraints and trade-offs
 
 - **127.0.0.1 only, one user.** `MANAGER_HOST` accepts nothing else. Plain HTTP, one owner token, no rate limit: fine
@@ -347,8 +404,8 @@ the archivist down (the session starts without the memory and its record says wh
   - **Switching sessions:** the right pane's client moves to another session (`switch-client`). It is not a new
     attach, and Agent Manager GD's way, one terminal kept per session, is not needed.
 - **Clients from outside** (Loop 004):
-  - **Places, not repositories.** The source starts a client's session in a repository ticked for it; repositories
-    are a later loop here, so the owner names folders. A client sees their names only.
+  - **Places, and since Loop 006 repositories.** The owner names folders for a client, and since Loop 006 ticks
+    connected repositories for it too. A client sees their names only.
   - **Limits for a small machine.** `MANAGER_CLIENT_MAX_RUNNING` (2 by default) counts a client's sessions and those
     started under them; the agents' own limits (four running under one root, two levels) still apply under it. The
     source sets no such limit; the default is a proposal for a machine of 1 GB, the owner's to decide.
@@ -357,7 +414,7 @@ the archivist down (the session starts without the memory and its record says wh
   - **A first message of at most 4000 characters**, the engine's own limit for any first message (the source allowed
     a client 8000).
   - **Left out of the source's client:** sessions lent by the owner, experts, the Second Brain, MCP servers given to a
-    session, provisioning of repositories.
+    session.
 - **The memory** (Loop 005):
   - **The engine calls the archivist itself**, as Agent Manager GD does, rather than a program named in the settings
     (the hosted lab's directive left the shape to the engine). Other servers for a session are a later loop.
@@ -367,7 +424,21 @@ the archivist down (the session starts without the memory and its record says wh
   - **Same user, same files** applies to the memory tokens too (M10): Claude Code is denied the folder, Codex and
     shells are not.
   - **Taken back at archive and remove, kept at a stop:** a stopped session is resumed with the same access.
+- **Repositories and GitHub** (Loop 006):
+  - **The key follows the folder:** a session whose folder is a connected repository's clone, a folder inside it or a
+    worktree of it gets that key's path in `GIT_SSH_COMMAND`; no other key, and none elsewhere. A client's session, or
+    one under it, only for a repository ticked for that client.
+  - **The owner's `gh`, not a token of the engine's:** the engine never holds a GitHub token; what it can do on GitHub is
+    what the owner's sign-in allows. On a machine without a keyring that sign-in is a plain file of the same user
+    (finding M10).
+  - **Read-only deploy keys by default** in the provisioning policy, unlike the source (write by default there):
+    matches a client's sessions not pushing by default. The owner's to change.
+  - **A settings table** for what the owner sets at run time (the policy); environment variables stay for what is set
+    before the start.
+  - **Stand-ins in the tests:** no real key, no real `gh`, no network; `ssh` is a stand-in host that serves local bare
+    repositories to deploy keys only.
 - **Standard library only** for the engine; tmux is the one program required; git for review and worktrees. The
   panel's library is the optional extra.
 - **Carried code is not type-checked yet** (`mypy` covers `config.py`, `tokens.py`, `client.py`, `__main__.py`,
-  `memory.py`, `memory_relay.py`, `panel/`, `tools/`): typing the carried modules would rewrite them; it is in the backlog.
+  `memory.py`, `memory_relay.py`, `repos.py`, `gh.py`, `provision.py`, `panel/`, `tools/`): typing the other carried
+  modules would rewrite them; it is in the backlog.

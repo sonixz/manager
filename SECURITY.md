@@ -43,6 +43,20 @@ tunnel; whoever can reach the tunnel's other end can do what that client's level
   whose token is written once in `<home>/memory/<id>.token` (0600, folder 0700) and read by the session's relay; its
   MCP configuration, command line and environment hold none. Archive and remove revoke it in the archivist and delete
   the file. A client reads those tokens masked.
+- **Repositories** (since 0.6.0): each connected repository has a key of its own, made by `ssh-keygen` in
+  `<home>/keys/<id>/` (0600, folder 0700). No answer, log or record holds the private key; answers hold the public key
+  (the owner's) or its fingerprint (a client's). A session gets a key's **path** in `GIT_SSH_COMMAND` only when its
+  folder is that repository's clone, a folder in it or a worktree of it; a client's session, or one under it, only for
+  a repository ticked for that client. Claude Code sessions are denied `<home>/keys/**`. Only the public key leaves the
+  machine (`gh repo deploy-key add <key>.pub`). The engine keeps its own `known_hosts`; provisioning fills it with the
+  host keys GitHub's API publishes (over HTTPS, through `gh`) before the first SSH contact, then checks strictly; a
+  known key that differs stops it.
+- **The GitHub CLI** (`MANAGER_GH`) is the owner's, signed in by the owner in a terminal he sees. The engine runs it
+  without a shell and without `GH_TOKEN` or `GITHUB_TOKEN`, keeps nothing of `gh auth status` but the account, scopes
+  and where the token is kept, and never reads the token. Claude Code sessions are denied `~/.config/gh/**` (and
+  `$GH_CONFIG_DIR` when set). A client creates a repository only under the owner's policy: off until he names a root
+  folder and sets `provision` in its profile; private unless the policy allows public; deploy keys read only unless it
+  allows writing; nothing that exists is taken over and a visibility is never changed.
 - **The panel** (`manager panel`) reads the engine's token from the same file, as `manager token` does, and talks to
   127.0.0.1 only. It never shows the token: not on a screen, not in a notification (its tests search every screen
   they see, and the pictures are searched before they are written). Attach runs the engine's own `tmux attach`
@@ -77,6 +91,15 @@ Listed so that nobody is surprised.
   with it, that program speaks to the memory in the other session's name. Claude Code sessions are denied the folder;
   Codex and shells are not. The owner token's file is outside the engine's folder, and the same applies to it if your
   user can read it.
+- **A repository's private key can be read by a session**, by a program of its own (same user, finding M10). Claude
+  Code sessions are denied the folder; Codex and shells are not. A session whose folder is in a repository already has
+  that key in its environment's command.
+- **The GitHub CLI's token is a plain file on a machine without a keyring** (`~/.config/gh/hosts.yml`): any program run
+  as the engine's user can read it, an agent's included. The engine says so (`GET /github`, `"storage": "file"`) and
+  denies Claude Code sessions the folder; it cannot do more while sessions run as the same user. With a keyring, `gh`
+  keeps it there. A token with fewer scopes (`repo`, `admin:public_key`) limits what a leak opens.
+- **A deploy key with write access lets a session push to that repository whatever its git rights:** the deny rules on
+  `git push` meet Claude Code's own tools only. That is why the policy gives read-only keys by default.
 - **A client's sessions may not push or merge by default** (`MANAGER_CLIENT_GIT=off`): that is a deny rule given to
   Claude Code, which a script run by the agent does not meet; Codex gets no such rule.
 - **Plain HTTP and one owner token.** No TLS, no limit on failed attempts. Request bodies are capped at 1 MB.
