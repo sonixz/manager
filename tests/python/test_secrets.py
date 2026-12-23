@@ -113,6 +113,20 @@ class SecretsTest(unittest.TestCase):
         self.assertEqual(len(self.s.store.all()), before)
         self.assertEqual([x["what"] for x in self.call("GET", "/secrets")[1]["journal"]], ["refused"] * 3)
 
+    def test_a_shell_given_a_secret_has_it_and_keeps_running(self):
+        """The lab's finding on 0.8.0: a shell's command is empty, and the launcher was given no program."""
+        code, s = self.start(tool="shell", secrets=["DEMO_TOKEN"])
+        self.assertEqual(code, 201, s)
+        time.sleep(1.5)
+        self.assertEqual(self.call("GET", f"/sessions/{s['id']}")[1]["state"], "running")
+        self.tmux.run(
+            "send-keys", "-t", self.s.tmux_name(s["id"]), 'echo "has:${DEMO_TOKEN:+yes} names:$MANAGER_SECRETS"', "Enter"
+        )
+        self.assertTrue(tc.wait_until(lambda: "has:yes names:DEMO_TOKEN" in self.screen(s["id"])), self.screen(s["id"]))
+        self.assertNotIn(VALUE, self.screen(s["id"]))
+        self.assertEqual(self.call("GET", "/secrets")[1]["journal"][0]["what"], "given")
+        self.value_nowhere()
+
     def test_without_secrets_there_is_no_launcher_and_no_call(self):
         code, s = self.start()
         self.assertEqual(code, 201)

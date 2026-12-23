@@ -96,6 +96,12 @@ the ticket on a pipe instead of the command line is the next step.</li>
 <tr><td>Full suite, with it (Textual 8.2.8)</td><td class="num">215</td><td>1 failed (<code>test_tree</code>, a timing test, while the real run shared the machine; alone 3 of 3 passed), 7 skipped</td></tr>
 </table></div>
 
+<h2>Found by the hosted lab</h2>
+<p>On its bench, a shell given a secret ended at its start: a shell's command is empty (tmux starts the login shell
+itself), so the launcher was given no program after <code>--</code>. Behind the launcher, a shell is now named, as a
+login shell (<code>$SHELL</code>, else the user's own, else <code>/bin/sh</code>). A test with a real shell reads
+<code>${DEMO_TOKEN:+yes}</code> back from its screen, never the value.</p>
+
 <h2>What is left</h2>
 <ul>
 <li>The owner's acceptance of Loops 004 to 008, and this loop's proposals.</li>

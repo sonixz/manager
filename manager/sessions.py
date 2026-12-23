@@ -130,6 +130,18 @@ APPLY_WHEN = ("now", "turn", "next")
 ACCESS = ["open", "contained", "readonly"]   # restart at once, at the end of its turn, or at its next start
 
 
+def login_shell() -> str:
+    """The shell tmux would start for a shell session: $SHELL, else the user's own, else /bin/sh."""
+    sh = os.environ.get("SHELL", "")
+    if not (sh and os.path.isabs(sh) and os.access(sh, os.X_OK)):
+        try:
+            import pwd
+            sh = pwd.getpwuid(os.getuid()).pw_shell
+        except (ImportError, KeyError):
+            sh = ""
+    return sh if sh and os.access(sh, os.X_OK) else "/bin/sh"
+
+
 def level_rank(level: str) -> int:
     """For caps: « config » counts as « auto » (what Claude Code does by default)."""
     return LEVELS.index(level if level in LEVELS else "auto")
@@ -854,6 +866,8 @@ class Sessions:
         the values in this process's memory until the launcher takes them."""
         if not values:
             return cmd
+        if not cmd:   # a shell: tmux would start the login shell itself; behind the launcher it is named, as a login shell
+            cmd = [login_shell(), "-l"]
         ticket = self.secretgate.issue(sid, values)
         return [sys.executable or "python3", SECRET_LAUNCH, str(self.port), ticket, "--", *cmd]
 

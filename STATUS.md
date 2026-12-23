@@ -43,6 +43,7 @@ what it was given.
 | The value is in no file of the engine's folder, not in tmux's environment (global or the session's), on no process's command line, in no answer, not in the engine's log | `test_secrets.py`, the run |
 | A closed vault refuses the start (409) with its sentence, and nothing is made; a missing name is refused by name; no provider is refused naming `MANAGER_SECRETS_COMMAND`; each is a journal line | `test_secrets.py`, the run |
 | A session without secrets has no launcher, and the provider is not called | `test_secrets.py` |
+| A shell given a secret keeps running, started as a login shell behind the launcher, and reads `${NAME:+yes}` as yes (the hosted lab's finding on 1902494: it ended at its start, the launcher given no program) | `test_secrets.py`, with a real shell |
 | Names set later apply from the next start; a restart with the vault closed is refused and the running session is left as it was | `test_secrets.py`, the run |
 | A ticket works once, and not after its life; the journal says given and expired, never a value | `test_secrets.py` |
 | The launcher with a used or unknown ticket does not start the program, and says why | `test_secrets.py` |
@@ -51,7 +52,8 @@ what it was given.
 | A session's own token cannot give its child a secret | `test_secrets.py` |
 | `MANAGER_SECRETS_COMMAND` is an absolute path or nothing | `test_secrets.py`, `test_config.py` (in `.env.example`) |
 
-Tests: 215, offline (10 new). Full runs on Python 3.12.3, after the last change to the code:
+Tests: 216, offline (11 new). After the hosted lab's finding on shells, the run without the panel's library: 216, all
+passed, 30 skipped. Before it: Full runs on Python 3.12.3, after the last change to the code:
 - without the panel's library: 215 run, all passed, 30 skipped;
 - with it (Textual 8.2.8): 215 run, 1 failed, 7 skipped. The failure, `test_tree`'s « a session made here gets the
   keys », saw the session shown but not yet given the keys; this loop changed nothing the panel uses, the run shared
