@@ -9,6 +9,8 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
   which one waits for an approval, which one is done.
 - An agent that wants to hand a sub-task to another agent has no safe way to do it: either it gets nothing, or it
   gets everything the owner has.
+- An assistant the owner speaks to elsewhere (by voice, on a phone) cannot reach the sessions on the machine at all,
+  unless it is given the owner's own key.
 - **Assumption:** the people who feel this most run Claude Code and Codex side by side on one Linux or WSL machine.
 
 ## Users
@@ -20,12 +22,15 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | An agent in a session | lists sessions, starts children, writes to them, waits for them, through the `manager` MCP server | Loop 001 |
 | A client program (the panel is the first; maybe the Godot app later) | calls the local API with the owner's token | the panel since Loop 002 |
 | A real Claude Code session | listed, started a shell child, wrote to it, was refused on a stranger | tried once, Loop 002 ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)) |
+| An assistant outside the machine (ChatGPT through its vendor's tunnel) | a client the owner made: at level read it looks; at level drive it starts Claude Code or Codex in the places named for it, with a first message, writes to them, waits, stops them | Loop 004, with a stand-in agent and no real tunnel ([docs/run-loop-004.md](docs/run-loop-004.md)) |
 
 ## Value
 
 - Sessions that outlive the engine and its clients (tmux keeps them), with their state told by the agents' own hooks.
 - One local API for everything the owner does to a session: levels, file access, git rights, resume, fork, review,
   wrap-up, archive.
+- An assistant outside the machine that drives sessions with a key of its own, a level, places and limits the owner
+  set, and that the owner revokes in one request.
 - Agents that delegate within limits the engine enforces: a child never above its parent's level or file access, at
   most two levels deep and four running under one root, and a session's token writes only to its own children.
 
@@ -72,6 +77,15 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 | Copy a login link | keys from the tree | 2 (`l`, Enter), a long link whole, never selected across wrapped lines |
 | Answer an agent's approval | keys, from the session pane | the agent's own (Enter), as in a terminal: tried with a real Claude Code session |
 | Type into a session just made | keys between Enter in the dialog and the first word reaching it | 0: it gets the keys, and the status line says so |
+
+## Measurable goals (Loop 004)
+
+- An assistant outside the machine reaches the engine through one command the owner pastes into its tunnel, with no
+  key in it: made in one request, checked by running that command exactly as listed.
+- A read client sees three tools and every session reduced and masked; a drive client eight, and starts, writes to,
+  waits for and stops only its own sessions; each refusal says why and what would allow it (tests, and the run in
+  docs/run-loop-004.md).
+- Every stop (the owner's, an agent's, a client's) leaves who, when and why on the session until it starts again.
 
 ## User journey
 

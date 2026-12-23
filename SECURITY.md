@@ -11,6 +11,10 @@ and the token is then the only thing between the internet and your shells.
 
 Publishing this source exposes no engine: a clone listens on 127.0.0.1 of the machine that starts it.
 
+A client from outside (since 0.4.0) does not open the engine to a network either: a tunnel starts the client's MCP
+command on this machine, which reads the client's token from a file and calls 127.0.0.1. The token never crosses the
+tunnel; whoever can reach the tunnel's other end can do what that client's level allows, no more.
+
 ## The token
 
 - **The engine's token** is made at the first start and kept in `<home>/runtime/api_token`, readable by your user
@@ -21,6 +25,18 @@ Publishing this source exposes no engine: a clone listens on 127.0.0.1 of the ma
   SHA-256 digest of it. With a session's token, the engine allows looking at sessions, starting children, writing to
   the session's own children and bringing back an ended session; every other route answers 403. The engine's token
   is never written into a session's environment, settings or MCP configuration (a test reads them).
+- **A client's token** (since 0.4.0) is made by the owner (`POST /mcp-clients`) and written once, in
+  `<home>/mcp-clients/<id>.token` (0600, folder 0700), for the client's MCP command to read; the engine keeps only its
+  SHA-256 and compares digests in constant time. It opens the `/client` routes only, and only what its level allows
+  (read: look; drive: start in its places, write to and stop its own sessions). The engine's token and a session's
+  token are refused there (401), and a client's token is refused everywhere else (401). No answer, listing or
+  command holds it. Revoking deletes the file; the next call gets 401. Claude Code sessions get deny rules on that
+  folder, as on `runtime/`.
+- **What a client reads is masked** (best effort): the engine's own token, every session's and every client's (by
+  their digests), and the usual shapes of keys (private key blocks, provider keys, GitHub, Slack and AWS key shapes,
+  JWTs, `Bearer …`, `NAME_KEY=value`). A secret that is neither known nor shaped like a key passes. A client never
+  sees a session's folder, command or tmux name.
+- **Every stop is recorded:** who (the owner, a session, `client:<id>`), when, why, and the last screen, masked.
 - **The panel** (`manager panel`) reads the engine's token from the same file, as `manager token` does, and talks to
   127.0.0.1 only. It never shows the token: not on a screen, not in a notification (its tests search every screen
   they see, and the pictures are searched before they are written). Attach runs the engine's own `tmux attach`
@@ -49,6 +65,10 @@ Listed so that nobody is surprised.
   `<home>/runtime/api_token` and get every right. Claude Code sessions are launched with deny rules on that folder
   (its own tools, and the shell commands it recognises) and can run in Claude Code's own sandbox; Codex sessions and
   shells get no such rule. Per-session tokens remove the need for a session to read the file, not the possibility.
+- **A client's token file can be read by a session**, as the engine's can (finding M10 of the hosted lab): same user.
+  Claude Code sessions are denied the folder by their deny rules; Codex and shell sessions are not.
+- **A client's sessions may not push or merge by default** (`MANAGER_CLIENT_GIT=off`): that is a deny rule given to
+  Claude Code, which a script run by the agent does not meet; Codex gets no such rule.
 - **Plain HTTP and one owner token.** No TLS, no limit on failed attempts. Request bodies are capped at 1 MB.
 - **`GET /health` answers without a token** (it says only that the engine runs, and its version).
 - **Every session can look at every other one:** a session's token reads the list, the status and the screen of all

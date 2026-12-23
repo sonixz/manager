@@ -1,13 +1,15 @@
 # ARCHITECTURE · manAIger
 
-How manAIger is built: the engine of Loop 001 and the panel of Loops 002 and 003. Every fact here was checked in the code of
+How manAIger is built: the engine of Loop 001, the panel of Loops 002 and 003, and the clients from outside of
+Loop 004. Every fact here was checked in the code of
 this repository (package `manager/`); the decisions it rests on are told in the devlog
-([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html)).
+([Loop 001](devlog/loop-001.html), [Loop 002](devlog/loop-002.html), [Loop 003](devlog/loop-003.html),
+[Loop 004](devlog/loop-004.html)).
 
 ## System context
 
-**Diagram: the engine, who talks to it, and the trust boundaries.** Scope: one Linux or WSL machine, Loops 001 and
-002. Last reviewed: 2026-12-02.
+**Diagram: the engine, who talks to it, and the trust boundaries.** Scope: one Linux or WSL machine, Loops 001 to
+004. Last reviewed: 2026-12-23.
 
 ```mermaid
 flowchart LR
@@ -20,11 +22,13 @@ flowchart LR
     Tmux["Private tmux server<br/>tmux -L manaiger"]
     Agents["Sessions am_id<br/>shell · claude · codex"]
     MCP["manager MCP server<br/>stdio, one per agent"]
+    ClientMCP["manager MCP server, --client id<br/>stdio, started by the tunnel's client"]
     Data["Data folder<br/>token · SQLite · state · per-launch files"]
     Logs["The agents' own logs<br/>read for token usage"]
     Proc["/proc<br/>host figures"]
   end
   Providers["Model providers<br/>through the agents' own logins"]
+  Assistant["An assistant outside<br/>(ChatGPT), through its vendor's tunnel"]
 
   Owner -- "HTTP + full token" --> API
   Owner --> Panel
@@ -37,6 +41,9 @@ flowchart LR
   API -. "reads" .-> Logs
   API -. "reads" .-> Proc
   Agents --> Providers
+  Assistant -- "the tunnel: JSON-RPC, no token" --> ClientMCP
+  ClientMCP -- "reads its token file" --> Data
+  ClientMCP -- "HTTP + the client's token, /client only" --> API
 ```
 
 What it shows: the engine is one process that listens on 127.0.0.1 and drives a tmux server of its own; agents run
@@ -44,13 +51,16 @@ inside that server and reach the engine back only through their MCP server, with
 matters: the only network the engine and the panel use is the loopback; everything that leaves the machine is the agents' own
 traffic to their providers, with the user's own logins. Trust boundary: everything runs as one user; the token is
 the only thing that separates the owner's rights from a session's, and a process of the same user can still read
-files in the data folder (see Constraints). What is left out: the parts that stay in Agent Manager GD (window, cloud
-machines, repositories, the Brain).
+files in the data folder (see Constraints). Since Loop 004 a third kind of caller exists: a client from outside,
+whose MCP process is started on this machine by a tunnel's client, reads that client's token from a file and calls
+the engine on 127.0.0.1 under `/client` only. The tunnel carries the MCP conversation, never the engine's HTTP nor a
+token. What is left out: the parts that stay in Agent Manager GD (window, cloud machines, repositories, the Brain)
+and the tunnel's own program (the vendor's).
 
 ## Components and data flow
 
-**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 to 003. Last
-reviewed: 2026-12-02.
+**Diagram: the modules of the package and what each one holds.** Scope: `manager/`, Loops 001 to 004. Last
+reviewed: 2026-12-23.
 
 ```mermaid
 flowchart TB
@@ -62,7 +72,8 @@ flowchart TB
   Store["store.py<br/>sessions.sqlite3"]
   Tmux["tmux.py + tmux.conf<br/>the private server"]
   Hook["hook.py<br/>state/id.json"]
-  MCP["mcp_agents.py<br/>seven session tools"]
+  MCP["mcp_agents.py<br/>eight tools for agents;<br/>--client id: three or eight for a client"]
+  Clients["mcp_clients.py<br/>clients, levels, places, mask"]
   Extra["review.py · usage.py ·<br/>host.py · host_history.py"]
   Client["client.py<br/>the API over HTTP"]
   Engine["engine.py<br/>record, status, start, stop"]
@@ -72,6 +83,8 @@ flowchart TB
   Main --> Config
   Main --> API --> Sessions
   API --> Tokens
+  API --> Clients
+  Sessions --> Clients
   Sessions --> Store
   Sessions --> Tokens
   Sessions --> Tmux
@@ -87,12 +100,13 @@ flowchart TB
 |---|---|---|
 | `__main__.py`, `config.py` | read and check the settings, refuse the live Agent Manager GD's port, socket and folder, start the server | nothing |
 | `api.py` | one `ThreadingHTTPServer` on 127.0.0.1; JSON in and out; bodies capped at 1 MB; `/health` without a token; the owner's routes with the full token; a short list of routes with a session's token | `runtime/api_token` (0600, made once) |
-| `sessions.py` | everything done to a session; children capped at their parent's level and file access, two levels deep, four running per root | `sessions/<id>/` (Claude Code settings, MCP config, permissions log, summaries) |
+| `sessions.py` | everything done to a session; children capped at their parent's level and file access, two levels deep, four running per root; since Loop 004 a client's start, view and screen, and the recorded stop (`stop_by`, the owner's `stop`) with what the session was doing | `sessions/<id>/` (Claude Code settings, MCP config, permissions log, summaries) |
 | `tokens.py` | a token per session, made with its tmux session, revoked at archive and removal | table `session_tokens` (SHA-256 digests only) |
-| `store.py` | session records, conversations, summaries, comments, groups; columns added in place, as in the source | `data/sessions.sqlite3` |
+| `store.py` | session records, conversations, summaries, comments, groups; columns added in place, as in the source (Loop 004: `client`, `stopped_at`, `stopped_by`, `stopped_by_name`, `stop_reason`, `final_state`, the source's own names) | `data/sessions.sqlite3` |
 | `tmux.py`, `tmux.conf` | the private server by socket name, sessions `am_<id>`, `TMUX` removed from its environment | the tmux socket |
 | `hook.py` | called by the agent CLIs; writes the last event of a session; standalone, always exits 0 | `state/<id>.json` |
-| `mcp_agents.py` | the MCP server agents get (stdio, protocol 2025-06-18, server name `manager`) | nothing; reads `MANAGER_SESSION_TOKEN` |
+| `mcp_agents.py` | the MCP server agents get (stdio, protocol 2025-06-18, server name `manager`); with `--client <id>` the outside face for a client, its tools listed by its level | nothing; an agent's reads `MANAGER_SESSION_TOKEN`, a client's reads `mcp-clients/<id>.token` |
+| `mcp_clients.py` | clients from outside (carried from the source at `a268bea`): made, changed and revoked by the owner; level read or drive, cap, places, profile; authentication by digest; `mask()` for what a client reads | table `mcp_clients` (SHA-256 digests only); `mcp-clients/<id>.token` (0600, folder 0700) |
 | `review.py`, `usage.py`, `host.py`, `host_history.py` | diffs and review comments; tokens from the agents' own logs; memory and processor from `/proc` | `data/host_history.sqlite3` |
 | `engine.py` | the engine as a process: the record it writes when it listens, telling it is this data folder's engine (pid alive with the same start mark, `/health` with the same instance id), a start in the background for the panel, a stop by that pid | `runtime/engine.json`, `runtime/engine.log` (both 0600) |
 | `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
@@ -222,6 +236,39 @@ terminal, never stops the engine or a session.
 - **The token** is read from `runtime/api_token`, kept by the client, and never put on a screen or in a
   notification.
 
+## The second flow: a client from outside starts, drives and stops a session
+
+**Diagram: an assistant through a tunnel, from its first message to the recorded stop.** Scope: the `/client` path,
+Loop 004. Last reviewed: 2026-12-23.
+
+```mermaid
+sequenceDiagram
+  participant G as Assistant outside
+  participant C as Client MCP process (--client id)
+  participant E as Engine API
+  participant T as tmux server
+  G->>C: start_session name Fix, prompt Fix the cart
+  C->>E: POST /client/sessions with the client's token
+  E->>E: level drive, place known, cap, running limit
+  E->>T: new-session am_S in the place, first message on its command line
+  E-->>C: 201, reduced view, notes on what was lowered
+  G->>C: read_screen S
+  C->>E: GET /client/sessions/S/screen
+  E-->>C: the screen, masked
+  G->>C: stop_session S, reason
+  C->>E: POST /client/sessions/S/stop
+  E->>E: S was started by this client
+  E->>E: record who, when, why, the last screen masked
+  E->>T: kill-session am_S
+  E-->>C: stopped, nothing deleted
+```
+
+What it shows: every rule is the engine's (level, place, cap, the running limit, which sessions a client reaches),
+checked from the client's token on each call; the MCP process only relays. Why it matters: the process is started by
+a program the owner does not control (the tunnel's client), so it holds nothing more than the client's own token.
+What is left out: `wait_for_session`, which is a loop of the MCP process on the same routes, and the owner's
+requests that make the client (`POST /mcp-clients`).
+
 ## Constraints and trade-offs
 
 - **127.0.0.1 only, one user.** `MANAGER_HOST` accepts nothing else. Plain HTTP, one owner token, no rate limit: fine
@@ -253,6 +300,18 @@ terminal, never stops the engine or a session.
     hand.
   - **Switching sessions:** the right pane's client moves to another session (`switch-client`). It is not a new
     attach, and Agent Manager GD's way, one terminal kept per session, is not needed.
+- **Clients from outside** (Loop 004):
+  - **Places, not repositories.** The source starts a client's session in a repository ticked for it; repositories
+    are a later loop here, so the owner names folders. A client sees their names only.
+  - **Limits for a small machine.** `MANAGER_CLIENT_MAX_RUNNING` (2 by default) counts a client's sessions and those
+    started under them; the agents' own limits (four running under one root, two levels) still apply under it. The
+    source sets no such limit; the default is a proposal for a machine of 1 GB, the owner's to decide.
+  - **No push or merge by default** for a client's sessions (`MANAGER_CLIENT_GIT=off`), unlike the source; the
+    owner's per-session choice wins either way. Also the owner's to decide.
+  - **A first message of at most 4000 characters**, the engine's own limit for any first message (the source allowed
+    a client 8000).
+  - **Left out of the source's client:** sessions lent by the owner, experts, the Second Brain, MCP servers given to a
+    session, provisioning of repositories.
 - **Standard library only** for the engine; tmux is the one program required; git for review and worktrees. The
   panel's library is the optional extra.
 - **Carried code is not type-checked yet** (`mypy` covers `config.py`, `tokens.py`, `client.py`, `__main__.py`,

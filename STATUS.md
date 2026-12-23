@@ -1,19 +1,50 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 003, 2026-12-02.
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 004, 2026-12-23 (not accepted
+by the owner yet).
 
 ## In one line
 
-Version 0.3.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
-agents' MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an
-optional extra:
-- It starts the engine itself when none runs.
-- Since this loop it is laid out like Agent Manager GD's window: a narrow tree of sessions on the left, and the
-  selected session's real terminal on the right, where what is typed reaches the agent.
+Version 0.4.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
+extra. Since this loop:
+- **a client from outside** (an assistant through its vendor's tunnel) gets a token of its own and a level, and
+  drives sessions through the same MCP program started with `--client <id>`;
+- **every stop is recorded** (who, when, why, what the session was doing), whoever asks;
+- an agent can stop the sessions it started, and give a child its first message.
 
-Real Claude Code sessions have been run twice:
-- by the engine (Loop 002);
-- in the panel's session pane, answered there (Loop 003).
+Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
+client yet: the client's command was run as a tunnel runs it, against an engine with a stand-in agent.
+
+## Verified in Loop 004
+
+The owner's directive of 2026-12-23, first row, relayed by the hosted lab's session: the manager's MCP endpoints for
+an assistant outside, before the tunnel. The run is [docs/run-loop-004.md](docs/run-loop-004.md).
+
+| What | How it was verified |
+|---|---|
+| The owner makes a client in one request (`POST /mcp-clients`): an id, a token in `mcp-clients/<id>.token` (0600, folder 0700), only its SHA-256 in the database, and the command for the tunnel, with no key in it | `tests/python/test_clients.py` (the database dumped and searched for the token), the run |
+| The client's command, copied from the listing and run with no `MANAGER_` variable, answers `initialize`; it lists 3 tools at level read, 8 at drive, none once revoked; the revoked token gets 401 and its file is gone | `test_clients.py`, the run |
+| A client's token opens `/client` only; the owner's and a session's tokens get 401 there; a client's token gets 401 everywhere else | `test_clients.py`, `tests/python/test_tokens.py` |
+| A read client lists sessions without folder, command or tmux name, and reads screens with the engine's token, a session's, its own and a key-shaped string masked; its start, send and stop get 403 and nothing is made | `test_clients.py` |
+| A drive client starts Claude Code (a stand-in) in its place with a first message; a level above its cap is lowered and said; a folder, a shell, a place not its own, a slash command, a « ! » line and a message over 4000 characters are refused and nothing is made; a client without places is told so | `test_clients.py`, the run |
+| It writes to the sessions it started only; it stops those and the sessions under them, never the owner's or another client's; with sessions still running under it the stop is refused and names them, cascade stops the deepest first; interrupt keeps the session running | `test_clients.py`, the run |
+| The running limit: with 2, a third start is refused with the number and the setting's name, and an agent of a client's session cannot start a child past it; 0 lifts it | `test_clients.py` |
+| A client's Claude Code session is denied `git push`, merge and rebase by default and the clients' token folder; not with `MANAGER_CLIENT_GIT=on`; the owner's per-session choice wins; the owner's own sessions unchanged | `test_clients.py` (the session's settings file read back) |
+| Every stop is recorded (who, name, when, why, activity, masked last screen) and shown on the session until resume, restart or `restart_session`; the owner's stop takes `descendants` (leave by default, as before; refuse; cascade) and `GET /sessions/<id>/final` gives the last screen | `test_clients.py`, `tests/python/test_agents_mcp.py` |
+| An agent stops its child through MCP (recorded in its name), cannot stop itself, its parent or a stranger, nor ask in another session's name; its `start_session` first message reaches the child | `test_agents_mcp.py`, `test_tokens.py` |
+| The two settings are read and a wrong value names its variable | `tests/python/test_config.py` |
+| A database where Agent Manager GD made a client (a268bea's table, with repositories and a longer profile) opens: the client is listed with no place and its profile cut to level and Remote Control; the session columns are added | `test_clients.py`; `tests/python/test_store_compat.py` unchanged |
+
+Tests: 172, offline (19 new). Full runs on Python 3.12.3:
+- without the panel's library: 172 run, all passed, 30 skipped (the panel's and the real Claude Code run);
+- with it (Textual 8.2.8): 172 run, 1 failed, 7 skipped. The failure, `test_panel`'s « a session screen says it is a
+  view and passes the menu keys », fails the same way at 0.3.0 in the same clean environment (HOME empty: the
+  shell's notice about sudo fills the screen the test reads); it is listed under Known limits.
+
+Lint (`ruff check`), format check of the files written here, `mypy` (27 files): clean. `tools/check_public.py`: one
+finding, `.git:1`, which is the worktree's own `.git` file (the tool walks the folder when `.git` is not a folder),
+not a tracked file.
 
 ## Verified in Loop 003
 
@@ -123,6 +154,11 @@ rename and the tokens), 4 left out; 155 not carried because their module was not
 
 ## Known limits
 
+- A client's token file can be read by a session's program, as the engine's can (same user); Claude Code sessions
+  have deny rules on the folder, Codex and shells none. Masking is best effort.
+- A client starts sessions in places (folders) only, until repositories come; it cannot be lent a running session.
+- No real tunnel and no real assistant have driven a client yet.
+- In a clean environment (HOME empty) the one-screen panel's test of the session screen fails, at 0.3.0 too.
 - A session's program runs as the same user and could still read `runtime/api_token` from the data folder; Claude
   Code sessions get deny rules on it, Codex and shell sessions get none.
 - Whether Codex passes the session's environment (and so `MANAGER_SESSION_TOKEN`) to the MCP servers it starts was

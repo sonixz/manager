@@ -10,13 +10,15 @@ agent start and steer agents of its own,** and a panel in the terminal to see an
 [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md)
 
 manAIger is the engine of Agent Manager GD, a desktop app, extracted into a repository of its own. It is young:
-version 0.3.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
+version 0.4.0. Its window is **a panel in the terminal**, `manager panel`, laid out like Agent Manager GD's:
 - the sessions as a narrow tree on the left;
 - the selected session on the right, as its real terminal: what you type there reaches the agent;
 - one key, Ctrl+Space, moves between the two.
 
 One command is enough: when no engine runs, the panel starts one in the background. Everything else goes through its
-HTTP API, with `curl` or your own client.
+HTTP API, with `curl` or your own client. Since 0.4.0 an assistant outside the machine (ChatGPT, through its vendor's
+tunnel, which starts a command) can be given a client of its own, with a level, and drive sessions through MCP:
+[below](#a-client-from-outside).
 
 ![The panel: the tree on the left; on the right a real Claude Code session asks before writing a file, and the answer is typed there](devlog/img/loop-003-b-approval.png)
 
@@ -26,18 +28,20 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
 
 - **What works:** sessions (shells, Claude Code, Codex) in a private tmux server that outlive the engine; their
   records in SQLite; their state from the agents' own hooks; a local HTTP API for everything done to a session; an
-  MCP server with seven tools, through which an agent starts children and writes to them; a token per session,
-  checked by the engine; the panel in the terminal.
-- **How it was checked:** 153 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
+  MCP server with eight tools, through which an agent starts children, writes to them and stops them; a token per
+  session, checked by the engine; clients from outside, each with its own token and a level, through the same MCP
+  program; a record of every stop; the panel in the terminal.
+- **How it was checked:** 172 tests, offline, on Python 3.12 and 3.13, with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
   ([docs/run-loop-002a.md](docs/run-loop-002a.md)), and in two panes, with vim and with a real Claude Code session
-  answered in its own pane ([docs/run-loop-003.md](docs/run-loop-003.md)); one real Claude Code session that listed the sessions, started a
+  answered in its own pane ([docs/run-loop-003.md](docs/run-loop-003.md)); a client's command run as a tunnel runs
+  it, against an engine with a stand-in agent ([docs/run-loop-004.md](docs/run-loop-004.md)); one real Claude Code session that listed the sessions, started a
   shell child and wrote to it, and was refused by the engine on a session not its own
   ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)). The engine and the panel also started on Python 3.14
   on another machine; the tests run on 3.14 in CI only.
-- **What was not tried:** a real Codex session; the tests on Python 3.10, 3.11 and 3.14 on a machine of ours (CI runs
+- **What was not tried:** a real Codex session; a real tunnel and a real assistant driving a client; the tests on Python 3.10, 3.11 and 3.14 on a machine of ours (CI runs
   them); macOS and native Windows.
 - **What it is not:** safe on a network (below), or a terminal emulator of its own: the session pane is tmux,
   drawn by your own terminal.
@@ -47,6 +51,45 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
 The engine binds 127.0.0.1 and refuses any other address. It speaks plain HTTP, trusts whoever holds its token, and
 has no limit on attempts. Do not put it behind a proxy or a tunnel. [SECURITY.md](SECURITY.md) lists what is known
 to be weak.
+
+A client from outside does not change this: what a tunnel starts is the client's MCP command, on the same machine,
+which calls the engine on 127.0.0.1. The engine's HTTP is never what the tunnel carries.
+
+## A client from outside
+
+An assistant that is not a process of this machine (ChatGPT through its vendor's tunnel, for one) is given a
+**client**: an id, a token of its own and a level. The owner makes it with the engine's token:
+
+```sh
+TOKEN=$(manager token)
+curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/mcp-clients \
+  -d '{"name": "ChatGPT", "level": "drive", "cap": "edits", "places": ["/home/you/code/shop"]}'
+```
+
+The answer holds the client's `id` and its `command`, the one line to give the tunnel:
+`python3 …/manager/mcp_agents.py --client <id> --home <data folder> --port <port>`. There is no key in it: the
+process reads the client's token from `<home>/mcp-clients/<id>.token` (0600); the engine keeps only its digest.
+
+| Level | Tools |
+|---|---|
+| `read` | `list_sessions`, `session_status`, `read_screen`: every session, reduced (no folder, no command) and masked |
+| `drive` | the three, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session` |
+
+A drive client starts Claude Code or Codex (never a shell) only in its **places**, the folders the owner named for it
+(it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`), with an optional first
+message in words (no slash command, no line starting with `!`). It writes to the sessions it started, and stops or
+interrupts those and the sessions started under them. It never presses keys: approvals stay the owner's. What it
+reads is masked: the engine's tokens, the sessions' and the clients' (by their digest), and the usual shapes of keys
+(best effort). How many of its sessions may run at once, and whether they may push and merge, are two settings below.
+
+`GET /mcp-clients` lists the clients with their command; `POST /mcp-clients/<id>/set` changes the name, level, cap,
+places and profile (`level`, `remote`); `POST /mcp-clients/<id>/revoke` deletes the token file and the next call gets
+401.
+
+**Every stop is recorded** since 0.4.0, whoever asks (the owner, an agent, a client): who, when, why, what the
+session was doing and its last screen. The session shows `stopped` until it starts again; `GET
+/sessions/<id>/final` gives the last screen to the owner. The owner's `POST /sessions/<id>/stop` takes `reason` and
+`descendants`: `leave` (the sessions under it keep running, as before), `refuse` or `cascade`.
 
 ## First steps on a fresh machine
 
@@ -206,8 +249,11 @@ tmux -L manaiger attach -t am_<id>        # the session's terminal, from a termi
 - **Their state** from a hook the agents call (`hook.py`) and from the screen: working, approval, waiting, done, idle.
 - **A local HTTP API** with a bearer token: sessions, tree and groups, send and keys, levels and permissions, resume,
   fork, revive, diff review, wrap-up, archive, worktrees, history, token usage, memory and processor figures.
-- **An MCP server for agents** (`manager`, stdio, seven tools): list sessions, session status, read a screen, start a
-  session (it becomes your child), send to a session, wait for a session, restart an ended session.
+- **An MCP server for agents** (`manager`, stdio, eight tools): list sessions, session status, read a screen, start a
+  session (it becomes your child, with a first message), send to a session, wait for a session, stop or interrupt a
+  session you started (recorded), restart an ended session.
+- **Clients from outside** (since 0.4.0): the same program started with `--client <id>`, a token of their own, two
+  levels; see [A client from outside](#a-client-from-outside).
 - **A token per session:** a session's program gets a token of its own, never the engine's. With it, an agent may
   look at every session, start children, write to its own children and bring back an ended session; the engine
   refuses the rest, whatever the client says.
@@ -216,7 +262,7 @@ tmux -L manaiger attach -t am_<id>        # the session's terminal, from a termi
   does not.
 
 Not here: a terminal emulator inside the panel, cloud machines, repositories and deploy keys, experts, an MCP catalog,
-secrets, an orchestrator, voice. They stay in Agent Manager GD; some may come back, each in a loop of its own.
+secrets, an orchestrator, voice, a session lent to a client. They stay in Agent Manager GD; some may come back, each in a loop of its own.
 
 ## Commands
 
@@ -253,6 +299,8 @@ Environment variables only, all optional, checked at start. [`.env.example`](.en
 | `MANAGER_TMUX_SOCKET` | `manaiger` | the private tmux server's socket name (`tmux -L <name>`) |
 | `MANAGER_HOST_SAMPLE` | `30` | seconds between two readings of memory and processor; `0` or `off` stops them |
 | `MANAGER_CLAUDE_DIR`, `MANAGER_CODEX_DIR` | the tools' own log folders | where token usage is read |
+| `MANAGER_CLIENT_MAX_RUNNING` | `2` | sessions a client from outside may have running at once, its own and those started under them; `0`: no limit |
+| `MANAGER_CLIENT_GIT` | `off` | `on`: a client's sessions may `git push`, merge and rebase by default; `off`: not until the owner allows it for a session (`POST /sessions/<id>/permissions`) |
 
 Inside a session it started, the engine sets `MANAGER_SESSION`, `MANAGER_SESSION_TOKEN`, `MANAGER_HOME` and
 `MANAGER_PORT`. The older names `AGMGD_*` are still read when the `MANAGER_*` one is not set, except inside a session
@@ -279,7 +327,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 153 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 172 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 
@@ -294,7 +342,7 @@ pictures of the panel are made by `tools/panel_screenshots.py`.
 [BACKLOG.md](BACKLOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
 [LOOP.md](LOOP.md) (the way of working, in loops) · [devlog/](devlog/index.html) (one page per loop) ·
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · runs: [the panel in a real
-terminal](docs/panel-run-loop-002.md), [one terminal](docs/run-loop-002a.md), [two panes](docs/run-loop-003.md), [the study of the panel](docs/panel-and-agent-manager-gd.md), [a real Claude Code session](docs/real-agent-loop-002.md)
+terminal](docs/panel-run-loop-002.md), [one terminal](docs/run-loop-002a.md), [two panes](docs/run-loop-003.md), [a client from outside](docs/run-loop-004.md), [the study of the panel](docs/panel-and-agent-manager-gd.md), [a real Claude Code session](docs/real-agent-loop-002.md)
 
 manAIger has a sibling: [AIrchivist](https://github.com/sonixz/archivist), the knowledge engine of Second Brain GD,
 extracted the same way.
@@ -302,5 +350,6 @@ extracted the same way.
 ## Origin and licence
 
 Extracted from Agent Manager GD (MIT) at its commit `bbd88a0` (2026-11-16): the files were copied, then cut by
-whole methods and routes, then renamed, then given per-session tokens. MIT licence, as the source's: see
+whole methods and routes, then renamed, then given per-session tokens. In Loop 004, the clients from outside and the
+recorded stop were carried from its commit `a268bea` (2026-12-22), cut the same way. MIT licence, as the source's: see
 [LICENSE](LICENSE).

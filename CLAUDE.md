@@ -31,7 +31,8 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
 ## Conventions
 
 - Carried modules (`api.py`, `sessions.py`, `store.py`, `tmux.py`, `hook.py`, `mcp_agents.py`, `review.py`,
-  `usage.py`, `host.py`, `host_history.py`) keep the source's layout and long lines; change them by whole methods.
+  `usage.py`, `host.py`, `host_history.py`, and since Loop 004 `mcp_clients.py`, from the source at `a268bea`) keep the
+  source's layout and long lines; change them by whole methods.
   New modules (`config.py`, `tokens.py`, `client.py`, `__main__.py`, `panel/`, `tools/`) are `ruff format`ted and
   type-checked.
 - Only `manager/panel/app.py` and `manager/panel/tree.py` import Textual (`tests/python/test_panel_command.py`); the
@@ -46,4 +47,6 @@ Run anything that starts the engine or tmux with an explicit `MANAGER_PORT`, `MA
 - New settings go in `manager/config.py` (`VARIABLES`), `.env.example` and the README together.
 - A session's token opens only `api.py`'s `_as_session` routes; anything new is the owner's unless added there with a
   test in `tests/python/test_tokens.py`.
+- A client's token opens only `api.py`'s `_client` routes (`/client/…`), by level; a new one needs a test in
+  `tests/python/test_clients.py`. A client never gets a folder path, a command, a tmux name or a token in an answer.
 - English everywhere; no owner quotes or machine paths in code (`tools/check_public.py`).

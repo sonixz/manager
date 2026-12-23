@@ -109,7 +109,7 @@
 <main id="top">
 
 <div class="wrap hero">
-  <p class="eyebrow">Open source · local · version 0.3.0</p>
+  <p class="eyebrow">Open source · local · version 0.4.0</p>
   <h1>Your coding agents, in a tmux server of their own.</h1>
   <p class="lede">manAIger runs Claude Code, Codex and shell sessions on your machine, keeps them alive when you close
   the terminal, tells you which one works, waits or is done, and lets an agent hand work to agents of its own,
@@ -123,7 +123,7 @@
     <li>Linux and WSL</li>
     <li>A panel in the terminal, in two panes</li>
     <li>Engine: Python standard library only</li>
-    <li>153 tests, offline</li>
+    <li>172 tests, offline</li>
     <li>MIT</li>
   </ul>
 </div>
@@ -147,8 +147,13 @@
       </li>
       <li>
         <h3>Agents that delegate</h3>
-        <p>Each agent gets an MCP server with seven tools: it can look at every session, start children, write to
-        them and wait for them. A child never gets more than its parent's level.</p>
+        <p>Each agent gets an MCP server with eight tools: it can look at every session, start children with a first
+        message, write to them, wait for them and stop them. A child never gets more than its parent's level.</p>
+      </li>
+      <li>
+        <h3>An assistant from outside</h3>
+        <p>An assistant you talk to elsewhere can be given a client: a token of its own, a level (read or drive),
+        folders it may start sessions in, and a limit. A tunnel starts its command; no key crosses it.</p>
       </li>
       <li>
         <h3>Rules the engine keeps</h3>
@@ -227,8 +232,9 @@
           waiting for an approval, waiting for you, done.</li>
           <li>Keep their <strong>records</strong> in SQLite: groups, parents and children, conversations, summaries,
           review comments. A database made by Agent Manager GD opens as it is.</li>
-          <li>Offer agents an <strong>MCP server</strong> with seven tools, and check every call they make with
-          their own session's token.</li>
+          <li>Offer agents an <strong>MCP server</strong> with eight tools, and check every call they make with
+          their own session's token; give an assistant outside a <strong>client</strong> of its own, with a level.</li>
+          <li><strong>Record every stop</strong>: who, when, why, and what the session was doing.</li>
           <li>Read <strong>token usage</strong> from the tools' own logs, and memory and processor from
           <code>/proc</code>.</li>
           <li>Say <strong>what is missing</strong>: a tool that is not installed is refused before any session is

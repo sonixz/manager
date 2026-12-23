@@ -4,7 +4,9 @@
 
 - **agent-manager-gd** (the source of the files in `manager/` and `tests/python/`, copied at commit `bbd88a0`,
   2026-11-16, then cut and renamed). MIT License, Copyright (c) 2026 sonixz. Its licence text is the one in
-  [LICENSE](LICENSE).
+  [LICENSE](LICENSE). In Loop 004, `manager/mcp_clients.py`, the client face of `manager/mcp_agents.py`, the
+  `/client` routes and the recorded stop of `manager/sessions.py` were carried from its commit `a268bea`
+  (2026-12-22), under the same licence.
 
 ## What the engine uses at run time
 

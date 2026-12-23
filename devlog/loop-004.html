@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 004 · A client from outside, and a stop that is recorded · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 004 · 2026-12-23 · not accepted by the owner yet</p>
+<h1>A client from outside, and a stop that is recorded</h1>
+<p class="meta">manAIger 0.4.0: an assistant outside the machine drives sessions through the same MCP program, with
+a token and a level of its own; every stop says who, when and why.</p>
+
+<h2>What started it</h2>
+<div class="card">
+<p><strong>2026-12-23 · The owner's directive</strong>, relayed by the session of the hosted lab that runs this engine
+(said in French; put in English here): the next part is to make sure the MCP servers work, that the manager's MCP
+endpoints are there and that the features of Agent Manager GD are here; then the tunnel. With the desktop app, the
+assistant he speaks to is his only way in. Repositories have to be managed too, in a later loop.</p>
+</div>
+<p>The hosted lab's notes had already found why the tunnel needs no HTTP here: the vendor's tunnel client starts a
+command and speaks to it over standard input and output, and the desktop app gives it its own MCP program started with
+a client's id. What this engine lacked was the client itself (finding M3, as corrected), a way for an agent to stop
+what it started and to give it a first message (finding M8), and a stop of a whole family (finding M9).</p>
+
+<h2>The plan, before building</h2>
+<ul>
+<li><strong>Carried</strong> from Agent Manager GD's engine at <code>a268bea</code> (read only): <code>mcp_clients.py</code>
+(clients, levels, cap, profile, revoke, <code>mask</code>), the <code>--client</code> face of <code>mcp_agents.py</code>, the
+<code>/client</code> routes, and in <code>sessions.py</code> the client's view, screen, text, start and ownership, the
+recorded stop and its rules. Cut: lent sessions, experts, the Second Brain, MCP servers given to a session,
+provisioning.</li>
+<li><strong>Routes:</strong> the owner's <code>GET</code>/<code>POST /mcp-clients</code>, <code>/mcp-clients/&lt;id&gt;/set</code>,
+<code>/revoke</code>, <code>GET /sessions/&lt;id&gt;/final</code>; a client's <code>/client/whoami</code>,
+<code>/client/sessions</code> (list, start), <code>/client/sessions/&lt;id&gt;</code> (one, <code>screen</code>,
+<code>send</code>, <code>stop</code>); an agent's <code>POST /sessions/&lt;id&gt;/stop-by</code>.</li>
+<li><strong>Columns</strong> (the source's names): <code>client</code>, <code>stopped_at</code>, <code>stopped_by</code>,
+<code>stopped_by_name</code>, <code>stop_reason</code>, <code>final_state</code>; the table <code>mcp_clients</code>, with
+<code>places</code>.</li>
+<li><strong>Settings:</strong> <code>MANAGER_CLIENT_MAX_RUNNING</code> and <code>MANAGER_CLIENT_GIT</code>.</li>
+</ul>
+
+<h2>What changed</h2>
+<div class="wrap"><table>
+<tr><th>For whom</th><th>What</th></tr>
+<tr><td>The owner</td><td>Makes a client in one request and gets back the one line to give the tunnel, with no key in it.
+Changes its level, cap, places and profile; revokes it. Sees on any stopped session who stopped it and why; reads its
+last screen.</td></tr>
+<tr><td>An assistant outside</td><td>Level read: <code>list_sessions</code>, <code>session_status</code>,
+<code>read_screen</code>, reduced (no folder, no command) and masked. Level drive: also <code>my_profile</code>,
+<code>start_session</code> (Claude Code or Codex, in one of its places, with a first message, at most its cap),
+<code>send_to_session</code>, <code>wait_for_session</code>, <code>stop_session</code> (stop or interrupt; its sessions and
+those under them).</td></tr>
+<tr><td>An agent</td><td><code>stop_session</code> on the sessions it started (recorded in its name), never itself, its
+parent or a stranger; <code>start_session</code> takes <code>prompt</code>, its child's first message.</td></tr>
+</table></div>
+
+<h2>The run, as a tunnel would drive it</h2>
+<p>An engine on a port, a tmux socket and a folder of its own, a stand-in <code>claude</code> that prints its first
+message, and the client's command copied from the listing, started with no <code>MANAGER_</code> variable. The whole
+transcript is in <a href="../docs/run-loop-004.md">docs/run-loop-004.md</a>; an extract:</p>
+<pre><code>POST /mcp-clients -&gt; 201   (level read, one place: shop)
+$ python3 $REPO/manager/mcp_agents.py --client c8eb7eccc4 --home $RUN/data --port 8741
+  tools/list -&gt; ["list_sessions", "session_status", "read_screen"]
+  tools/call start_session {"name": "Try"}
+    -&gt; {"error": "this client may only read (level read): the owner raises it to drive"}
+POST /mcp-clients/c8eb7eccc4/set {"level": "drive"} -&gt; 200
+  tools/call start_session {"name": "Fix the cart", "prompt": "Fix the cart, then say done", "level": "auto"}
+    -&gt; {..., "level": "edits", "client": "c8eb7eccc4", "notes": ["level « auto » asked: « edits » given (your cap)"]}
+  tools/call wait_for_session -&gt; screen: "stand-in claude, first message: Fix the cart, then say done
+                                          here is a key: ••••"
+  tools/call stop_session {"reason": "the owner asked for a pause"}
+    -&gt; {"stopped": [{"by_name": "ChatGPT", "reason": "the owner asked for a pause", ...}]}
+POST /mcp-clients/c8eb7eccc4/revoke -&gt; 200; GET /client/whoami with its old token -&gt; 401
+  tools/list -&gt; []</code></pre>
+
+<h2>Choices made, and the owner's to decide</h2>
+<ul>
+<li><strong>How many sessions a client may have running</strong> — the owner's to decide. Proposed:
+<code>MANAGER_CLIENT_MAX_RUNNING</code>, 2 by default, counting its sessions and those started under them; 0 lifts it
+(the desktop app's way). On the hosted machine (1 GB, no swap) one Claude Code session weighed 274 MB.</li>
+<li><strong>Whether a client's sessions may push and merge by default</strong> — the owner's to decide. Proposed: no
+(<code>MANAGER_CLIENT_GIT=off</code>), as for the orchestrator's sessions in the source; the owner's per-session choice
+wins either way. In the desktop app they may.</li>
+<li><strong>Places until repositories come</strong> — proposed: folders the owner names for a client, shown by name only.
+Repositories are the third row of the directive.</li>
+<li>The owner's own stop is recorded too, and takes <code>descendants</code>: <code>leave</code> by default (what it
+did before), <code>refuse</code> or <code>cascade</code>.</li>
+<li>A client's first message is at most 4000 characters, the engine's limit for any first message (the source let a
+client send 8000).</li>
+<li>Masking hides the engine's own secrets by their digests: its token, every session's, every client's.</li>
+</ul>
+
+<h2>What went wrong on the way</h2>
+<ul>
+<li>The mission, rendered with the owner's words in French and the tunnel vendor's name, failed this repository's
+public check. Its three lines were put in English and without the name, in a commit of their own; nothing else was
+changed.</li>
+<li>The screen a client read ended with dozens of blank rows (the terminal's height): seen in the run, now left out.</li>
+<li>One test of the one-screen panel fails in a clean environment (HOME empty): the shell's notice about sudo fills
+the screen it reads. It fails the same way at 0.3.0; it is in the backlog.</li>
+</ul>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>Run</th><th class="num">Ran</th><th>Result</th></tr>
+<tr><td>Full suite, Python 3.12.3, without the panel's library</td><td class="num">172</td><td>passed, 30 skipped</td></tr>
+<tr><td>Full suite, Python 3.12.3, with Textual 8.2.8</td><td class="num">172</td><td>1 failed (the panel test above, also failing at 0.3.0), 7 skipped</td></tr>
+<tr><td><code>test_clients</code> (new)</td><td class="num">13</td><td>passed</td></tr>
+<tr><td>Agents' stop and first message (<code>test_agents_mcp</code>, new)</td><td class="num">2</td><td>passed</td></tr>
+<tr><td>A stop in another session's name (<code>test_tokens</code>, new)</td><td class="num">1</td><td>passed</td></tr>
+<tr><td>The two settings (<code>test_config</code>, new)</td><td class="num">3</td><td>passed</td></tr>
+<tr><td><code>ruff check</code>, format check, <code>mypy</code> (27 files)</td><td></td><td>clean</td></tr>
+<tr><td><code>tools/check_public.py</code></td><td></td><td>one finding: the worktree's own <code>.git</code> file, not tracked</td></tr>
+</table></div>
+
+<h2>What is left, and what was not tried</h2>
+<ul>
+<li>A real tunnel and a real assistant on a client (the owner's go); a real Codex session.</li>
+<li>The owner's three decisions above.</li>
+<li>A client's token file is readable by a session's program (same user), as the engine's is; Codex and shells get no
+deny rule on it.</li>
+<li>Not carried: sessions lent to a client, experts, the Second Brain, MCP servers given to a session, provisioning.</li>
+</ul>
+
+<h2>Next</h2>
+<p>The directive's second row: each session's own access to the memory (findings M1, M9, M10). Then repositories and
+GitHub. The owner decides.</p>
+</main>
+</body>
+</html>
