@@ -2,14 +2,15 @@
   "schemaVersion": "loop0.report/1",
   "projectId": "manager",
   "loopId": "loop-009",
-  "summary": "manAIger 0.9.0: a caller from outside connects one of the owner's GitHub repositories that exists (the hosted lab's M23). plan_connect_repo says every check and changes nothing; connect_repo runs the steps of a creation without « create » — folder in a root the owner named, connection with its own key, GitHub's host key, the key as its deploy key (read only unless the policy allows writing), the clone, the check, ticked for the caller — each recorded, the same call going on from a step that failed. It is behind a line of the owner's provisioning policy of its own, connect: off by default, listed (only owner/name in connect_repos) or any (any repository his sign-in reaches); the plan reads that the repository exists and that his sign-in is an admin of it before anything is made; a repository he connected himself is refused (ticking it stays his). GET /provisions gives each record's kind and client. M25: GET /github gives account_key_halves, each key of the engine's user with whether that user may open its private half (permissions only, nothing read), and the note says only what is true. Tested with stand-ins only; not pushed; the commit the lab would pin is 36fa445.",
+  "summary": "manAIger 0.9.0: a caller from outside connects one of the owner's GitHub repositories that exists (the hosted lab's M23). plan_connect_repo says every check and changes nothing; connect_repo runs the steps of a creation without « create » — folder in a root the owner named, connection with its own key, GitHub's host key, the key as its deploy key (read only unless the policy allows writing), the clone, the check, ticked for the caller — each recorded, the same call going on from a step that failed. It is behind a line of the owner's provisioning policy of its own, connect: off by default, listed (only owner/name in connect_repos) or any (any repository his sign-in reaches); the plan reads that the repository exists and that his sign-in is an admin of it before anything is made; a repository he connected himself is refused (ticking it stays his). GET /provisions gives each record's kind and client. M25: GET /github gives account_key_halves, each key of the engine's user with whether that user may open its private half (permissions only, nothing read), and the note says only what is true. Tested with stand-ins only; not pushed; the commit the lab would pin is cf2d2bb, which corrects the hosted lab's M26 on 36fa445: when the list, the address or the caller's right refuses, the plan stops before asking GitHub, so nothing is said of a repository the caller may not connect.",
   "delivered": [
     "Client tools plan_connect_repo and connect_repo (14 tools at level drive), routes POST /client/repos/connect and /client/repos/connect/plan.",
     "The provisioning policy's lines connect (off, listed, any) and connect_repos (owner/name; an SSH or web address is read as one), checked when set.",
     "A connection's plan: permission, connect and its list, root, folder, write, gh, account, the repository on GitHub and the sign-in's admin right (gh repo view --json viewerPermission), a connection that exists, the host key; each failed check with what to do or the setting that refused.",
     "Connections recorded in the provisions table with kind connect (an older store gains the column), the seven steps taken up again from the one that failed; GET /provisions gives kind and client.",
     "M25: account_key_halves in GET /github and a note that says sessions cannot use a key whose private half this user cannot open.",
-    "Version 0.9.0; README, STATUS, BACKLOG, ARCHITECTURE, PRODUCT, docs/run-loop-009.md, devlog/loop-009.html."
+    "Version 0.9.0; README, STATUS, BACKLOG, ARCHITECTURE, PRODUCT, docs/run-loop-009.md, devlog/loop-009.html.",
+    "The hosted lab's M26 on 36fa445: a plan refused by the list, the address or the right stops there, GitHub not asked, the same answer whether the repository exists or not; the stand-ins gh, ssh and ssh-keygen made executable in git (mode 755)."
   ],
   "changedFiles": [
     "manager/provision.py",
@@ -30,7 +31,10 @@
     "devlog/loop-009.html",
     "devlog/index.html",
     "loops/009-mission.md",
-    "loops/009-report.json"
+    "loops/009-report.json",
+    "tests/python/standins/README.md",
+    "tests/python/standins/ssh",
+    "tests/python/standins/ssh-keygen"
   ],
   "decisions": [
     "Proposed, the owner's to decide: connect is off by default; when he turns it on, listed (only the repositories he names) or any (any repository his sign-in reaches). Built: off, with both modes.",
@@ -43,12 +47,12 @@
     {
       "command": "env -i HOME=<scratch> PATH=/usr/local/bin:/usr/bin:/bin TMUX_TMPDIR=<scratch> python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
       "result": "passed",
-      "notes": "222 run, all passed, 30 skipped; after the last change to the code."
+      "notes": "222 run, all passed, 30 skipped; after the M26 correction (cf2d2bb)."
     },
     {
       "command": "the same with the scratch venv's python (Textual 8.2.8)",
       "result": "passed",
-      "notes": "222 run, all passed, 7 skipped."
+      "notes": "222 run, all passed, 7 skipped; run on 36fa445, before the M26 correction (which changes only provision.py's plan and one test; not rerun with the panel's library after it)."
     },
     {
       "command": "uvx ruff check manager tests; uvx mypy manager",
