@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-010",
+  "summary": "manAIger 0.10.0, after the owner's rule of 2026-12-24 that publishing is a coding session's: no client tool pushes, merges, tags or opens a pull request. A caller reads what a session it started did (session_changes: summary or last message, branch, commits, files; session_diff: the diff of one file or all, cut at max_lines), masked like a screen, refused for any other session. Before Claude Code starts in a clone a provisioning made in the owner's roots, or a worktree the engine made beside it, the engine records that folder as trusted in the tool's state file (M32; MANAGER_TOOL_TRUST, on by default). The owner creates a repository through his own route (POST /provisions/plan, POST /provisions), same steps and record, ticked for nobody. A start says how git reaches the repository, a missing identity, a push right that is off and that contained may ask (M28, M29, M31); a worktree before a first commit is refused (M30). 228 tests pass with and without the panel's library; a real run through a caller's MCP process with stand-ins. The owner accepted Loops 009 and 010 in this session.",
+  "delivered": [
+    "Client tools session_changes and session_diff (16 tools at level drive), routes GET /client/sessions/<id>/changes and /diff; the client instructions say who publishes.",
+    "The trust record for Claude Code (record_trust, engine_made, Provisioner.made_clone), MANAGER_TOOL_TRUST and the state file path in the configuration.",
+    "The owner's routes POST /provisions/plan and POST /provisions, recorded as owner, its last step ticking nobody.",
+    "The notes of a start, my_profile (git.how, git.publishing, the contained note) and repo_status (git.identity); the refusal of a worktree before a first commit.",
+    "review.head no longer returns « HEAD » in a repository without a commit (it was recorded as a session's start).",
+    "README, STATUS, BACKLOG, ARCHITECTURE, PRODUCT, .env.example, docs/run-loop-010.md, devlog/loop-010.html and its card; Loop 009 marked accepted."
+  ],
+  "changedFiles": [
+    "manager/sessions.py",
+    "manager/review.py",
+    "manager/provision.py",
+    "manager/api.py",
+    "manager/mcp_agents.py",
+    "manager/config.py",
+    "manager/__main__.py",
+    "manager/__init__.py",
+    "pyproject.toml",
+    ".env.example",
+    "tests/python/test_repos.py",
+    "tests/python/test_clients.py",
+    "tests/python/test_launch.py",
+    "README.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "ARCHITECTURE.md",
+    "PRODUCT.md",
+    "docs/run-loop-010.md",
+    "devlog/loop-010.html",
+    "devlog/loop-009.html",
+    "devlog/index.html",
+    "loops/010-mission.md",
+    "loops/010-report.json"
+  ],
+  "decisions": [
+    "Accepted by the owner on 2026-12-24 in this session (« j'accepte les Loops 009 et 010 »): Loop 009 and this loop, with their proposals as built.",
+    "Two reading tools: the names first, then the diff the caller asks, cut at 400 lines by default, 2000 at most.",
+    "Whose sessions: those the caller started and those under them, the same reach as stop_session.",
+    "Trust (M32): on by default, Claude Code only, only a clone a provisioning made in a root of the policy or a worktree the engine has just made beside it; the documented key alone, the file replaced whole with its mode; a missing or unreadable file left alone; MANAGER_TOOL_TRUST=off. Named to the owner as his to confirm.",
+    "The owner's route records client « owner » and ticks nobody; ticking stays a separate act.",
+    "A worktree before a first commit is refused rather than an empty commit made by the engine."
+  ],
+  "tests": [
+    {
+      "command": "env -u TMUX python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
+      "result": "passed",
+      "notes": "228 run, all passed, 30 skipped; after the last change to the code."
+    },
+    {
+      "command": "the same with Textual 8.2.8",
+      "result": "passed",
+      "notes": "228 run, all passed, 7 skipped."
+    },
+    {
+      "command": "uvx ruff check manager tests; uvx mypy manager",
+      "result": "passed",
+      "notes": "clean"
+    },
+    {
+      "command": "python3 -I tools/check_public.py (on a copy of the tracked and new files)",
+      "result": "passed",
+      "notes": "nothing found"
+    },
+    {
+      "command": "real run: python3 -m manager serve on port 8747, socket mgr-loop010, its own HOME and data folder, stand-ins only, driven through a caller's MCP process (docs/run-loop-010.md)",
+      "result": "passed",
+      "notes": "16 tools, none that publishes; the owner's route done in eight steps; a worktree refused before a first commit; trust recorded in the run's own state file, the rest kept; changes and diff read with a token masked; another caller refused. A first run showed an empty branch (a cache): fixed, run again in a fresh folder."
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "Not tried with the real coding tool: the trust record was seen in a state file made for the run; whether the tool then skips its question is for the lab's machine to see.",
+    "A caller's sessions that never wait and stay contained (M31, M33): the lab tries the tool's sandbox or its refusing key first.",
+    "A git identity for the agents' user: the owner's choice, in the lab's install.",
+    "The engine under a user apart; the ticket on a pipe; the memory without the owner token; M14 to M16; the upgrade note on a stored cap full (M17)."
+  ],
+  "recommendedNextSteps": [
+    "The lab, taking 0.10.0: nothing to set (the trust record is on; MANAGER_TOOL_TRUST=off stops it). Its console can call POST /provisions for the owner, and drop its two-second watcher of the clones' folder once the engine's record is seen working there.",
+    "Show the owner a session started in a new repository with no question of trust, on the lab's machine."
+  ],
+  "reportedAt": "2026-12-24",
+  "submittedBy": "Claude Code (Claude Opus 5.5), Agent Manager session « Manager — client mode for an outside assistant »",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}
