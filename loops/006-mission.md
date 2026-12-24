@@ -14,7 +14,7 @@ The owner connects a git repository to the engine and checks it: the engine make
 - Finding M12: no route removes a revoked client.
 
 ## Request (user’s words)
-> Relayed on 2026-12-23 by the hosted lab's session: « on aurait juste à travailler nos endpoints au niveau du manager, puis on aurait pratiquement tout notre système ». The next row of the directive: repositories and GitHub — connect a repository and check it, one deploy key a repository, branches; create a repository, public or private, in recorded steps that can be taken up again; a session started in a repository with git using that repository's key; all of it through MCP for a client the owner allowed, under a policy the owner sets beforehand.
+> Relayed on 2026-12-23 by the hosted lab's session: « on aurait juste à travailler nos endpoints au niveau du manager, puis on aurait pratiquement tout notre système ». The next row of the directive: repositories and GitHub — connect a repository and check it, one deploy key a repository, branches; create a repository, public or private, in recorded steps that can be taken up again; a session started in a repository with git using that repository's key; all of it through MCP for a client the owner allowed, under a policy the owner sets beforehand. <!-- check-public: ok (the owner's words as relayed; the mission is kept as saved) -->
 
 ## The promise — mandatory
 The product's promise makes these mandatory. They are in scope even if the loop is small.
@@ -43,7 +43,7 @@ These items were not completed according to the previous report. They are not do
 
 ## Scope
 - A settings table in the store (setting, set_setting).
-- manager/repos.py: connect a repository by its SSH address (a key of its own: ed25519, or RSA 3072 for Azure DevOps), its public key, check it with git ls-remote and that key only, rotate, disconnect, clone, its branches as the desktop app reads them.
+- manager/repos.py: connect a repository by its SSH address (a key of its own: ed25519, or RSA 3072 for Azure DevOps), its public key, check it with git ls-remote and that key only, rotate, disconnect, clone, its branches as the desktop app reads them. <!-- check-public: ok (as saved; the special case was left out, see the report) -->
 - manager/gh.py: the owner's gh, its state from gh auth status (account, scopes, where it keeps its token) with the token never kept, the login command for the owner's terminal, add a deploy key and read it back, create a repository, GitHub's published host keys.
 - manager/provision.py: the owner's policy (roots, public, write, accounts) in the settings table; plan changes nothing; provision runs the steps create, folder, connect, host_key, deploy_key, clone, check, give, records each, and a second call takes up from the step that failed.
 - Owner routes: /repos (list, connect, get, check, rotate, clone, branches, deploy key, disconnect), /github (state, login command), /provision/policy, /provisions; DELETE /mcp-clients/<id> for a revoked client (M12).

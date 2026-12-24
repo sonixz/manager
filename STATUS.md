@@ -1,7 +1,7 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 008, 2026-12-23 (Loops 004
-to 008 not accepted by the owner yet; 005 to 008 are on the branch only, not pushed).
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 008, 2026-12-23. The owner accepted Loops 004 to 008 on 2026-12-23, in this repository's
+session, and had the branch pushed (not main, no tag).
 
 ## In one line
 
