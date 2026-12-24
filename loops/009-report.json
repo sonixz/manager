@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-009",
+  "summary": "manAIger 0.9.0: a caller from outside connects one of the owner's GitHub repositories that exists (the hosted lab's M23). plan_connect_repo says every check and changes nothing; connect_repo runs the steps of a creation without « create » — folder in a root the owner named, connection with its own key, GitHub's host key, the key as its deploy key (read only unless the policy allows writing), the clone, the check, ticked for the caller — each recorded, the same call going on from a step that failed. It is behind a line of the owner's provisioning policy of its own, connect: off by default, listed (only owner/name in connect_repos) or any (any repository his sign-in reaches); the plan reads that the repository exists and that his sign-in is an admin of it before anything is made; a repository he connected himself is refused (ticking it stays his). GET /provisions gives each record's kind and client. M25: GET /github gives account_key_halves, each key of the engine's user with whether that user may open its private half (permissions only, nothing read), and the note says only what is true. Tested with stand-ins only; not pushed; the commit the lab would pin is 36fa445.",
+  "delivered": [
+    "Client tools plan_connect_repo and connect_repo (14 tools at level drive), routes POST /client/repos/connect and /client/repos/connect/plan.",
+    "The provisioning policy's lines connect (off, listed, any) and connect_repos (owner/name; an SSH or web address is read as one), checked when set.",
+    "A connection's plan: permission, connect and its list, root, folder, write, gh, account, the repository on GitHub and the sign-in's admin right (gh repo view --json viewerPermission), a connection that exists, the host key; each failed check with what to do or the setting that refused.",
+    "Connections recorded in the provisions table with kind connect (an older store gains the column), the seven steps taken up again from the one that failed; GET /provisions gives kind and client.",
+    "M25: account_key_halves in GET /github and a note that says sessions cannot use a key whose private half this user cannot open.",
+    "Version 0.9.0; README, STATUS, BACKLOG, ARCHITECTURE, PRODUCT, docs/run-loop-009.md, devlog/loop-009.html."
+  ],
+  "changedFiles": [
+    "manager/provision.py",
+    "manager/gh.py",
+    "manager/api.py",
+    "manager/mcp_agents.py",
+    "manager/__init__.py",
+    "pyproject.toml",
+    "tests/python/test_repos.py",
+    "tests/python/test_clients.py",
+    "tests/python/standins/gh",
+    "README.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "ARCHITECTURE.md",
+    "PRODUCT.md",
+    "docs/run-loop-009.md",
+    "devlog/loop-009.html",
+    "devlog/index.html",
+    "loops/009-mission.md",
+    "loops/009-report.json"
+  ],
+  "decisions": [
+    "Proposed, the owner's to decide: connect is off by default; when he turns it on, listed (only the repositories he names) or any (any repository his sign-in reaches). Built: off, with both modes.",
+    "Proposed: connecting needs the same profile right as creating (provision: true, level drive) and a root; no new profile field.",
+    "Proposed: a repository the owner connected himself is refused to a caller, with « the owner ticks it for this client ».",
+    "Proposed: account_keys is kept as a list of names (the lab reads it); account_key_halves is added beside it.",
+    "Named now for the next loop (M24), the owner's: whether a caller may merge into a repository's default branch or only open a pull request; whether it may tag and publish a release."
+  ],
+  "tests": [
+    {
+      "command": "env -i HOME=<scratch> PATH=/usr/local/bin:/usr/bin:/bin TMUX_TMPDIR=<scratch> python3 -m unittest discover -s tests/python -t .   (Python 3.12.3, without Textual)",
+      "result": "passed",
+      "notes": "222 run, all passed, 30 skipped; after the last change to the code."
+    },
+    {
+      "command": "the same with the scratch venv's python (Textual 8.2.8)",
+      "result": "passed",
+      "notes": "222 run, all passed, 7 skipped."
+    },
+    {
+      "command": "uvx ruff check manager tests; uvx mypy manager",
+      "result": "passed",
+      "notes": "clean."
+    },
+    {
+      "command": "python3 -I tools/check_public.py <a copy of the tracked and new files>",
+      "result": "passed",
+      "notes": "nothing found, after the run's document named the repository folder as $REPO."
+    },
+    {
+      "command": "a real run: python3 -m manager serve on port 8746, tmux socket mgr-loop009, its own data folder, stand-ins for gh, ssh, ssh-keygen and the agent; the client's own MCP process driven by a script",
+      "result": "passed",
+      "notes": "docs/run-loop-009.md: connect off refused naming connect: off; listed: a repository not listed refused naming connect_repos, one where the sign-in is not admin refused; a connection stopped once at deploy_key and finished by the same call; a session started in it; one read-only deploy key on the stand-in GitHub, no repository made; GET /github with a key whose private half is readable, then set aside (mode 000)."
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The owner's acceptance of Loop 009 and its proposals; pushing the branch is his word in this session.",
+    "M24 (next loop): read a session's branch, merge or pull request, push, tag, each behind the session's git rights and a policy line, off by default, recorded.",
+    "Not tried with the real GitHub CLI or a real repository: viewerPermission is among the JSON fields gh 2.45.0 lists for repo view (seen in its own output, no sign-in), and was tried with the stand-in only.",
+    "Carried: the engine under a user apart; the ticket on a pipe; the memory without the owner token; a level that never asks; M14 to M16; the upgrade note on a stored cap full (M17)."
+  ],
+  "recommendedNextSteps": [
+    "The lab, if it takes 0.9.0: nothing to set for this loop (connect is off). To let the owner's assistant connect repositories, POST /provision/policy {\"connect\": \"listed\", \"connect_repos\": [\"owner/name\", ...]} or {\"connect\": \"any\"}, with a root already named; its MCP check gains two lines (plan_connect_repo, connect_repo: 14 tools at level drive).",
+    "Then Loop 010, M24."
+  ],
+  "reportedAt": "2026-12-24",
+  "submittedBy": "Claude Code (Claude Opus 5.5), Agent Manager session « Manager — client mode for an outside assistant »",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}
