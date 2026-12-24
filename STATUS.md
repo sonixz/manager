@@ -53,8 +53,8 @@ what it was given.
 | `MANAGER_SECRETS_COMMAND` is an absolute path or nothing | `test_secrets.py`, `test_config.py` (in `.env.example`) |
 
 Tests: 217, offline (12 new). After the owner's first sign-in to GitHub on the lab (an SSH key of his account was made
-and uploaded into the agents' home): the sign-in line skips it, `GET /github` names such keys; one test; the run
-without the panel's library: 217, all passed, 30 skipped. Before it: After the hosted lab's finding on shells, the run without the panel's library: 216, all
+and uploaded into the agents' home, on his answer; finding M22): the sign-in line is unchanged, his to keep, and
+`GET /github` names such keys; one test; the run without the panel's library: 217, all passed, 30 skipped. Before it: After the hosted lab's finding on shells, the run without the panel's library: 216, all
 passed, 30 skipped. Before that: Full runs on Python 3.12.3, after the last change to the code:
 - without the panel's library: 215 run, all passed, 30 skipped;
 - with it (Textual 8.2.8): 215 run, 1 failed, 7 skipped. The failure, `test_tree`'s « a session made here gets the

@@ -173,13 +173,11 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/repos -d
   no key. A client's session, or one started under it, gets a key only for a repository ticked for that client.
 
 **The GitHub CLI is yours** (`MANAGER_GH`, `gh` by default). You sign it in yourself, in a terminal you see, as the
-engine's user; `GET /github` gives the command (`gh auth login --hostname github.com --web --git-protocol ssh
---skip-ssh-key`) and says whom it is signed in as, with which scopes, and where it keeps its token. The sign-in never
-makes nor uploads an SSH key of your account: such a key, in the home of the user every session runs as, would reach
-every repository you have. A `gh` without `--skip-ssh-key` (read from its own help) is given `--git-protocol https`,
-where it offers no key, and `login_note` says to answer No if it asks to set up Git's credentials. `account_keys` names
-the user's own keys (`~/.ssh/id_*`, never read) and `account_key_note` says to remove them from the account if they are
-there. The engine runs `gh` without a shell,
+engine's user; `GET /github` gives the command (`gh auth login --hostname github.com --web --git-protocol ssh`) and
+says whom it is signed in as, with which scopes, and where it keeps its token. The sign-in reaches your whole account,
+as you want; if `gh` offers to make and upload an SSH key of the account, that answer is yours. `account_keys` names
+the engine's user's own keys (`~/.ssh/id_*`, never read) and `account_key_note` says that such a key, if it is on the
+account, lets every session reach every repository with it. The engine runs `gh` without a shell,
 without `GH_TOKEN` or `GITHUB_TOKEN`, never types the sign-in and never reads the token. With it:
 `POST /repos/<id>/deploy-key` (`{"write": false}`) adds the public key as the repository's deploy key and reads it back
 from GitHub's API.

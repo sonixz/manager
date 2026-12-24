@@ -101,12 +101,11 @@ the ticket on a pipe instead of the command line is the next step.</li>
 itself), so the launcher was given no program after <code>--</code>. Behind the launcher, a shell is now named, as a
 login shell (<code>$SHELL</code>, else the user's own, else <code>/bin/sh</code>). A test with a real shell reads
 <code>${DEMO_TOKEN:+yes}</code> back from its screen, never the value.</p>
-<p>On the owner's machine, his first sign-in to GitHub with the engine's line made an SSH key of his whole account,
-uploaded it, and left it in the home of the user every session runs as: with it, any session reaches every repository
-of the account. The sign-in line now has <code>--skip-ssh-key</code> when <code>gh</code>'s own help lists it, else the
-https protocol, where <code>gh</code> offers no key (and a note: answer No if it asks to set up Git's credentials).
-<code>GET /github</code> names the user's own keys (<code>~/.ssh/id_*</code>, never read) with a note to remove them
-from the account. One test; the full suite without the panel's library: 217 passed, 30 skipped.</p>
+<p>On the owner's machine, his first sign-in to GitHub made an SSH key of his account, on his own answer to
+<code>gh</code>, and left it in the home of the user every session runs as. The sign-in reaching his whole account is
+what he wants, so its line is unchanged. <code>GET /github</code> now names the user's own keys
+(<code>~/.ssh/id_*</code>, never read) with a note, so a console can say it plainly. One test; the full suite without
+the panel's library: 217 passed, 30 skipped.</p>
 
 <h2>What is left</h2>
 <ul>

@@ -31,9 +31,6 @@ save(s)
 a = sys.argv[1:]
 if a[:1] == ["--version"]:
     print("gh version 2.99.0-standin (2026-12-01)")
-elif a == ["auth", "login", "--help"]:   # a newer gh lists --skip-ssh-key; STATE "old_gh" plays one without it
-    print("USAGE\n  gh auth login [flags]\n\nFLAGS\n  -p, --git-protocol string\n  -w, --web"
-          + ("" if s.get("old_gh") else "\n      --skip-ssh-key   Skip generate/upload SSH key prompt"))
 elif a[:2] == ["auth", "status"]:
     if not s.get("logged_in"):
         print("You are not logged into any GitHub hosts. To log in, run: gh auth login", file=sys.stderr)
