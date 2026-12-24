@@ -39,7 +39,7 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   program; a record of every stop; each session's own access to the memory (an archivist); repositories connected
   with a key of their own, used by the sessions in their folder, and repositories created on GitHub in recorded steps,
   by the owner or a client he allowed; the panel in the terminal.
-- **How it was checked:** 216 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
+- **How it was checked:** 217 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
@@ -173,8 +173,13 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/repos -d
   no key. A client's session, or one started under it, gets a key only for a repository ticked for that client.
 
 **The GitHub CLI is yours** (`MANAGER_GH`, `gh` by default). You sign it in yourself, in a terminal you see, as the
-engine's user; `GET /github` gives the command (`gh auth login --hostname github.com --web --git-protocol ssh`) and
-says whom it is signed in as, with which scopes, and where it keeps its token. The engine runs `gh` without a shell,
+engine's user; `GET /github` gives the command (`gh auth login --hostname github.com --web --git-protocol ssh
+--skip-ssh-key`) and says whom it is signed in as, with which scopes, and where it keeps its token. The sign-in never
+makes nor uploads an SSH key of your account: such a key, in the home of the user every session runs as, would reach
+every repository you have. A `gh` without `--skip-ssh-key` (read from its own help) is given `--git-protocol https`,
+where it offers no key, and `login_note` says to answer No if it asks to set up Git's credentials. `account_keys` names
+the user's own keys (`~/.ssh/id_*`, never read) and `account_key_note` says to remove them from the account if they are
+there. The engine runs `gh` without a shell,
 without `GH_TOKEN` or `GITHUB_TOKEN`, never types the sign-in and never reads the token. With it:
 `POST /repos/<id>/deploy-key` (`{"write": false}`) adds the public key as the repository's deploy key and reads it back
 from GitHub's API.
@@ -483,7 +488,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 216 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 217 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 

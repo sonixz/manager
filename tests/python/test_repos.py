@@ -82,7 +82,7 @@ class ReposTest(unittest.TestCase):
         self.home = os.path.join(self.tmp, "home")
         self.tmux = Tmux("manager-rep-test", tmpdir=self.tmp)
         self.s = Sessions(Store(os.path.join(self.home, "data", "sessions.sqlite3")), self.tmux, self.home)
-        self.s.github = GitHub(os.path.join(STANDINS, "gh"))
+        self.s.github = GitHub(os.path.join(STANDINS, "gh"), home=self.home)
         self.full = load_token(self.home)
         self.srv = serve(self.s, self.full, 0)
         self.s.port = self.srv.server_address[1]
@@ -401,7 +401,7 @@ class ReposTest(unittest.TestCase):
         code, st = self.call("GET", "/github?fresh=1")
         self.assertEqual((st["logged_in"], st["account"], st["storage"]), (True, "owner1", "file"))
         self.assertIn("plain file", st["note"])
-        self.assertTrue(st["login"].endswith("auth login --hostname github.com --web --git-protocol ssh"))
+        self.assertTrue(st["login"].endswith("auth login --hostname github.com --web --git-protocol ssh --skip-ssh-key"))
         self.assertNotIn(GH_TOKEN_SHOWN, json.dumps(st))
         parsed = parse_status("✓ Logged in to github.com account a (keyring)\n  - Token: gho_x\n")
         self.assertEqual(parsed["storage"], "keyring")
@@ -415,6 +415,29 @@ class ReposTest(unittest.TestCase):
         gh = next(x for x in pl["checks"] if x["check"] == "gh")
         self.assertFalse(gh["ok"])
         self.assertIn("terminal he sees", gh["action"])
+
+    def test_the_sign_in_never_makes_an_account_key_and_an_account_key_is_told(self):
+        # the hosted lab's finding (2026-12-23): gh made and uploaded a key of the whole account into the home of the
+        # user every session runs as. The sign-in line now skips it; a key already there is named, never read.
+        code, st = self.call("GET", "/github?fresh=1")
+        self.assertIn("--skip-ssh-key", st["login"])
+        self.assertEqual((st["login_note"], st["account_keys"], st["account_key_note"]), ("", [], ""))
+        ssh = os.path.join(self.home, ".ssh")
+        os.makedirs(ssh, exist_ok=True)
+        for n, body in (("id_ed25519", "PRIVATE-HALF-NEVER-READ"), ("id_ed25519.pub", "ssh-ed25519 AAAA x"),
+                        ("known_hosts", ""), ("config", "")):
+            with open(os.path.join(ssh, n), "w") as f:
+                f.write(body)
+        code, st = self.call("GET", "/github")   # gh's state is kept a minute; the keys are read each time
+        self.assertEqual(st["account_keys"], ["~/.ssh/id_ed25519"])
+        self.assertIn("every repository of the account", st["account_key_note"])
+        self.assertNotIn("PRIVATE-HALF", json.dumps(st))
+        # a gh without --skip-ssh-key: the https protocol, where gh offers no SSH key, and a note
+        self.write_state({**self.read_state(), "old_gh": True})
+        self.s.github.forget()
+        code, st = self.call("GET", "/github?fresh=1")
+        self.assertTrue(st["login"].endswith("auth login --hostname github.com --web --git-protocol https"))
+        self.assertIn("answer No", st["login_note"])
 
     def test_the_gh_setting(self):
         self.assertEqual(config.load({"HOME": self.tmp}).gh, "gh")

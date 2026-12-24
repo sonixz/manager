@@ -5,7 +5,12 @@ What it does with the owner's own `gh` (their sign-in, their configuration), nev
 - reads its state from `gh auth status`, which masks the token: installed, version, the account, the token's scopes and
   where gh keeps it (the system's keyring, a plain file, or the environment). The token line is never kept;
 - gives the command the owner types in a terminal he sees to sign in or out (`gh auth login --web`): the engine never
-  types it and never runs it;
+  types it and never runs it. That command never makes nor uploads an SSH key of the account (`--skip-ssh-key`, read
+  from gh's own help; a gh without it is given the https protocol, where gh offers no key): such a key, in the home of
+  the user every session runs as, would reach every repository of the account, which is what a repository's own deploy
+  key avoids. The engine clones with each repository's key and its own GIT_SSH_COMMAND, so gh's protocol is not used;
+- says when the engine's user has an SSH key of its own (a file `id_*` in its `.ssh`: its name only, never read), so a
+  console can warn that it may be a key of the whole account;
 - adds a connected repository's deploy key (its public key only), then reads back from GitHub's API that it is there
   and whether it may push;
 - says whether a repository exists, creates one (private unless public is asked), reads GitHub's published SSH host keys.
@@ -28,7 +33,10 @@ import shutil
 import subprocess
 import time
 
-LOGIN = "auth login --hostname github.com --web --git-protocol ssh"
+LOGIN = "auth login --hostname github.com --web --git-protocol ssh --skip-ssh-key"
+LOGIN_OLD_GH = "auth login --hostname github.com --web --git-protocol https"   # a gh with no --skip-ssh-key: no key is offered
+OLD_GH_NOTE = ("this gh has no --skip-ssh-key: the sign-in uses the https protocol, where gh offers no SSH key; if it asks "
+               "to authenticate Git with the GitHub credentials, answer No")
 LOGOUT = "auth logout --hostname github.com"
 NAME_OK = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 OWNER_REPO = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
@@ -36,6 +44,22 @@ FILE_NOTE = (
     "gh keeps its token in a plain file of the owner's home folder (no keyring on this machine): every program run as "
     "this user, an agent's included, can read it. Claude Code sessions are denied that folder; other programs are not."
 )
+ACCOUNT_KEY_NOTE = (
+    "the engine's user has an SSH key of its own ({names}): if it is a key of the GitHub account (gh offers to make and "
+    "upload one at sign-in), every session run as this user reaches every repository of the account. Remove it from the "
+    "account (GitHub, Settings, SSH keys) and from this folder; repositories use their own deploy keys."
+)
+
+
+def account_keys(home: str) -> list[str]:
+    """The SSH keys of the user itself: names of files id_* in its .ssh (private halves first), never their content."""
+    d = os.path.join(home, ".ssh")
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return []
+    keys = sorted({n[:-4] if n.endswith(".pub") else n for n in names if n.startswith("id_")})
+    return ["~/.ssh/" + n for n in keys]
 
 
 def parse_status(text: str) -> dict:
@@ -63,9 +87,11 @@ def parse_status(text: str) -> dict:
 
 
 class GitHub:
-    def __init__(self, gh: str = "gh"):
+    def __init__(self, gh: str = "gh", home: str = ""):
         self.gh = gh or "gh"
+        self.home = home   # the engine's user's home; empty: ~ at the time of asking
         self._state: tuple[float, dict] | None = None
+        self._skip_key: bool | None = None
 
     def _run(self, *args: str, timeout: int = 60) -> tuple[int, str]:
         env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN")}
@@ -86,13 +112,28 @@ class GitHub:
         base = {"login": LOGIN, "logout": LOGOUT}.get(what)
         if not base:
             raise ValueError("login or logout")
+        if what == "login" and not self.skips_ssh_key():
+            base = LOGIN_OLD_GH
         return shlex.quote(self.gh) + " " + base
+
+    def skips_ssh_key(self) -> bool:
+        """Does this gh's own help list --skip-ssh-key? Asked once; a gh that cannot answer counts as without."""
+        if self._skip_key is None:
+            rc, out = self._run("auth", "login", "--help", timeout=20) if self.installed() else (1, "")
+            self._skip_key = "--skip-ssh-key" in out
+        return self._skip_key
 
     def installed(self) -> bool:
         return bool(shutil.which(self.gh)) or (os.path.isabs(self.gh) and os.access(self.gh, os.X_OK))
 
     def status(self, fresh: bool = False) -> dict:
-        """gh's state, kept a minute (gh asks GitHub). Never a token."""
+        """gh's state, kept a minute (gh asks GitHub), with the user's own SSH keys read each time. Never a token."""
+        st = dict(self._gh_state(fresh))
+        st["account_keys"] = account_keys(self.home or os.path.expanduser("~"))
+        st["account_key_note"] = ACCOUNT_KEY_NOTE.format(names=", ".join(st["account_keys"])) if st["account_keys"] else ""
+        return st
+
+    def _gh_state(self, fresh: bool) -> dict:
         if self._state and not fresh and time.monotonic() - self._state[0] < 60:
             return self._state[1]
         st: dict = {
@@ -108,6 +149,7 @@ class GitHub:
             "login": self.command("login"),
             "logout": self.command("logout"),
             "note": "",
+            "login_note": OLD_GH_NOTE if self.installed() and not self.skips_ssh_key() else "",
         }
         if st["installed"]:
             rc, out = self._run("--version", timeout=20)
@@ -128,6 +170,8 @@ class GitHub:
 
     def forget(self) -> None:
         self._state = None
+        self._skip_key = None
+
 
     # ---------------------------------------------------------------- a repository's deploy key
     def add_deploy_key(self, owner_repo: str, pub_path: str, title: str, write: bool) -> dict:
