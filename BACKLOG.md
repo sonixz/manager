@@ -2,12 +2,11 @@
 
 What is left, in order. The owner decides what goes into each loop; items marked **proposed** are not decided.
 
-1. **M24, a caller finishes what its sessions did** (the hosted lab's directive of 2026-12-24, next): read a session's
-   branch (summary and diff, masked like a screen), then for a session it started merge its branch or open a pull
-   request, push, tag; each act behind the session's own git rights and a policy line, off by default, recorded like a
-   stop, a refusal naming the setting. To name as the owner's: merge into the default branch or a pull request only;
-   tags and releases.
-2. **The owner's decisions of Loops 004 to 009:** how many sessions a client may have running
+1. **What the lab tries next on 0.10.0** (proposed): Claude Code's sandbox or `permissions.denyInsteadOfPrompting`
+   for a client's sessions that never wait and stay contained (M31, M33), once seen working on a machine; then the
+   engine may prefer it for a client's sessions. No client tool publishes work: that stays a coding session's (the
+   owner's rule of 2026-12-24).
+2. **The owner's decisions of Loops 004 to 010** (he accepted Loops 004 to 010; the defaults stand, his to change): how many sessions a client may have running
    (`MANAGER_CLIENT_MAX_RUNNING`, 2 by default), whether a client's sessions may push and merge by default
    (`MANAGER_CLIENT_GIT`, off by default), places named by the owner — the defaults stand, the owner's to change;
    a session's level in the memory (`MANAGER_MEMORY_LEVEL`, propose_items by default) and whether a stop should take
@@ -17,7 +16,9 @@ What is left, in order. The owner decides what goes into each loop; items marked
    the cap), `contained` as a client's default access; Loop 008's: the provider as a command, values asked at the
    start, a client's secrets named in its profile and asked by its call; Loop 009's: the policy line `connect` (off by
    default; listed or any, his to choose), the same profile right as for creating, a repository he connected himself
-   refused to a caller.
+   refused to a caller; Loop 010's: two reading tools (`session_changes`, `session_diff`), the trust record for the
+   folders the engine made (on by default, `MANAGER_TOOL_TRUST`), the owner's route recorded as `owner` and ticked for
+   nobody, a worktree before a first commit refused rather than an empty commit made by the engine.
 3. **Carry the lab's main to this engine** (the owner's wish, relayed 2026-12-23: the engine's main should carry what
    the hosted lab runs): a pull request from the branch to `main`, the tests on the five Python versions in CI, the merge,
    then the version's tag. Only on the owner's word in this repository's session.

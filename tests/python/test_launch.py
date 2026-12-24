@@ -68,7 +68,7 @@ class LaunchTest(unittest.TestCase):
         self.assertIn("root", " ".join(c["applies"]["notes"]))
         code, s = self.start(c, level="full")
         self.assertEqual((code, s["level"]), (201, "auto"))
-        self.assertIn("root", s["notes"][-1])
+        self.assertTrue(any("root" in n for n in s["notes"]), s["notes"])   # Loop 010 adds notes after it
         code, s = self.start(c, level="full", tool="codex", name="cx")
         self.assertEqual((code, s["level"]), (201, "full"))  # Codex has no such refusal
 

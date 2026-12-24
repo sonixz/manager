@@ -59,6 +59,7 @@ def run_serve(cfg: config.Config) -> int:
         sessions.memory = Memory(cfg.memory_url, cfg.memory_token_file, cfg.home, cfg.memory_level, cfg.memory_name)
     sessions.github = GitHub(cfg.gh)   # Loop 006: the owner's GitHub CLI, never its token
     sessions.secretgate.command = cfg.secrets_command   # Loop 008: the provider of secrets, by name
+    sessions.trust_file = cfg.tool_state_file if cfg.tool_trust else ""   # Loop 010 (M32)
     try:
         srv = serve(sessions, load_token(cfg.home), cfg.port)
     except OSError as e:
@@ -179,6 +180,7 @@ def run_config(cfg: config.Config) -> int:
     print(f"memory_level={cfg.memory_level}\nmemory_name={cfg.memory_name}")
     print(f"gh={cfg.gh}")
     print(f"secrets_command={cfg.secrets_command or '(none)'}")
+    print(f"tool_trust={'on' if cfg.tool_trust else 'off'}\ntool_state_file={cfg.tool_state_file}")
     return 0
 
 

@@ -21,6 +21,10 @@ without « create » (plan_connect, connect). The policy line « connect » says
 owner/name in « connect_repos ») or any (any repository the owner's sign-in reaches). The sign-in must be an admin of
 the repository (adding a deploy key needs it): read in the plan, before anything is made. A repository the engine has
 connected already is refused: ticking it for a client stays the owner's act.
+
+Loop 010: the owner's own route (POST /provisions/plan, POST /provisions, for the lab's console): the same plan, steps
+and record, under the policy alone (the owner has no profile). Recorded as OWNER_ID; its last step ticks it for nobody.
+made_clone() tells the sessions which folders a provisioning cloned (the tool's trust, finding M32).
 """
 
 from __future__ import annotations
@@ -61,6 +65,10 @@ CREATE TABLE IF NOT EXISTS provisions (
     kind TEXT NOT NULL DEFAULT 'create'
 );
 """
+
+
+OWNER_ID = "owner"   # a client's id is ten hexadecimal digits: never this
+OWNER = {"id": OWNER_ID, "name": "the owner", "level": "drive", "profile": {"provision": True}, "repos": []}
 
 
 def repo_of(what: str) -> str:
@@ -161,6 +169,14 @@ class Provisioner:
         }
 
     # ---------------------------------------------------------------- records
+    def made_clone(self, path: str) -> bool:
+        """Whether a provisioning (create or connect) cloned this folder: its clone step done."""
+        real = os.path.realpath(path)
+        with closing(self._db()) as db:
+            rows = db.execute("SELECT local_path, steps FROM provisions").fetchall()
+        return any(os.path.realpath(r["local_path"]) == real
+                   and json.loads(r["steps"] or "{}").get("clone", {}).get("state") == "done" for r in rows)
+
     def record(self, owner_repo: str) -> dict | None:
         with closing(self._db()) as db:
             r = db.execute("SELECT * FROM provisions WHERE lower(owner_repo) = lower(?)", (owner_repo,)).fetchone()
@@ -719,6 +735,8 @@ class Provisioner:
 
     def _step_give(self, rec, x, client):
         rid = self.get(rec["id"])["repo_id"]
+        if client["id"] == OWNER_ID:   # Loop 010: the owner's own: ticking it for a caller stays a separate act
+            return {"detail": f"kept for the owner, ticked for no caller (repo {rec['name']}, id {rid})"}
         cur = self.s.mcp_clients.get(client["id"])
         if rid not in cur["repos"]:  # the repository it made, and only it
             self.s.mcp_clients.set(client["id"], repos=cur["repos"] + [rid])

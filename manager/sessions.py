@@ -186,6 +186,8 @@ class Sessions:
         self.github = GitHub()   # the owner's gh (MANAGER_GH, set by __main__)
         self.provisioner = Provisioner(self)   # a client's new repository, in recorded steps
         self.secretgate = SecretGate(store.path)   # Loop 008: secrets by name (MANAGER_SECRETS_COMMAND, set by __main__)
+        self.trust_file = ""   # Loop 010 (M32): the tool's state file, set by __main__ when MANAGER_TOOL_TRUST is on
+        self._trusted: dict[str, str] = {}   # session id -> what the trust record did at its start
 
     # ---------------------------------------------------------------- launching
     def remote_name(self, rec: dict) -> str:
@@ -799,6 +801,8 @@ class Sessions:
             if not (tool == "claude" and first.startswith("/")):
                 cmd = cmd + [first]
         cmd = self._with_secrets(rec["id"], cmd, values)
+        if tool == "claude":   # Loop 010, finding M32: a folder the engine made, recorded as trusted before it starts
+            self._trusted[rec["id"]] = self.record_trust(cwd, wt, base)
         try:
             self.tmux.new_session(self.tmux_name(rec["id"]), cwd, cmd,
                                   env=self.session_env(rec["id"]), width=width, height=height)
@@ -1204,13 +1208,16 @@ class Sessions:
                "limits": {"running": int(self.client_max_running or 0), "running_now": len(self.client_running(client["id"])),
                           "children_under_one_session": MAX_RUNNING_CHILDREN, "depth": MAX_DEPTH},
                "git": {"push": bool(self.client_git), "merge_and_rebase": bool(self.client_git),
-                       "set_by": "the engine's MANAGER_CLIENT_GIT; the owner may change one session (POST /sessions/<id>/permissions)"},
+                       "set_by": "the engine's MANAGER_CLIENT_GIT; the owner may change one session (POST /sessions/<id>/permissions)",
+                       "how": self.GIT_HOW, "publishing": self.PUBLISHING},
                "places": sorted(self.client_places(client)), "repos": [r["name"] for r in self.client_repos(client)],
                "secrets": list(p.get("secrets") or []),   # Loop 008: names only; start_session asks among them
                "tools": ["claude", "codex"]}
         notes = [client["cap_note"]] if client.get("cap_note") else []
         if "full" in levels and self.runs_as_root():
             notes.append("the engine runs as root: Claude Code refuses full there, so a Claude Code session gets auto")
+        if access == "contained":   # Loop 010, finding M31
+            notes.append(self.CONTAINED_ASKS)
         if out["sandbox"]["always"] and not out["sandbox"]["available"]:
             notes.append("its profile asks the sandbox, which cannot start here: every start is refused until it can")
         out["notes"] = notes
@@ -1222,7 +1229,7 @@ class Sessions:
                 "profile": client["profile"], "places": sorted(self.client_places(client)),
                 "limits": {"running": int(self.client_max_running or 0), "running_now": len(self.client_running(client["id"])),
                            "children_under_one_session": MAX_RUNNING_CHILDREN, "depth": MAX_DEPTH},
-                "git": {"push_and_merge": bool(self.client_git)},
+                "git": {"push_and_merge": bool(self.client_git), "how": self.GIT_HOW, "publishing": self.PUBLISHING},
                 "repos": [r["name"] for r in self.client_repos(client)],
                 "provision": self.provisioner.capability(client), "applies": self.client_applies(client)}
 
@@ -1262,7 +1269,13 @@ class Sessions:
         br = self.repos.branches(r["id"])
         for b in [br.get("base") or {}] + list(br.get("branches") or []):
             b.pop("worktree", None)   # a folder path: not for a client
-        return {"repo": self._repo_view(r), "branches": br}
+        from . import review
+        out = {"repo": self._repo_view(r), "branches": br, "git": {"how": self.GIT_HOW}}
+        if r.get("cloned") and os.path.isdir(r.get("local_path") or ""):
+            out["git"]["identity"] = review.identity(r["local_path"])
+            if not out["git"]["identity"]:
+                out["git"]["note"] = "no git identity in its clone (user.name, user.email): a commit fails until the owner sets one"
+        return out
 
     def client_start(self, client: dict, a: dict) -> dict:
         """A session started by a drive client: Claude Code or Codex, in one of its places, at most its cap. Its profile
@@ -1346,7 +1359,7 @@ class Sessions:
         return {**self.client_view(self.get(rec["id"])),
                 "profile": {"level": level, "remote": remote, "place": place, "access": access, "sandbox": sandbox,
                             "secrets": list(asked)},
-                "notes": notes}
+                "notes": notes + self.start_notes(rec["id"])}
 
     def client_owns(self, client: dict, sid: str) -> dict:
         """Where a client may write: a session it started."""
@@ -1370,6 +1383,154 @@ class Sessions:
         """A session the client started, or one started under it (its descendants)."""
         mine = {r["id"] for r in self.store.all() if r.get("client") == client["id"]}
         return sid in mine or bool(self._ancestors(sid) & mine)
+
+    # ---------------------------------------------------------------- Loop 010: what a session did (M24, reading only)
+    CHANGES_MAX_FILES = 300
+    DIFF_DEFAULT_LINES = 400
+    DIFF_MAX_LINES = 2000
+
+    def _readable(self, client: dict, sid: str) -> dict:
+        rec = self.store.get(sid)
+        if not rec:
+            raise KeyError(sid)
+        if not self.client_reaches(client, sid):
+            raise PermissionError("you may read what a session did only for sessions you started and the sessions "
+                                  "they started; the owner reads the others")
+        return rec
+
+    def client_changes(self, client: dict, sid: str) -> dict:
+        """What a session of this client did since its start: its last summary (or its last message), its commits, the
+        files changed with their counts. Masked like a screen; no path; nothing in the folder is changed."""
+        from . import review
+        rec = self._readable(client, sid)
+        d = self.get(sid)
+        known = self.known_secret_hashes()
+        summ = self.store.summaries(sid=sid)
+        out = {"id": sid, "name": rec["name"], "state": d["state"], "activity": d["activity"],
+               "summary": {"text": mask(summ[0]["text"][:4000], known), "written": summ[0]["created"]} if summ else None,
+               "last_message": mask(str(d.get("message") or ""), known)}
+        cwd = rec["cwd"]
+        if not os.path.isdir(cwd) or not review.is_repo(cwd):
+            return {**out, "git": False, "note": "its folder is not a git repository: nothing to compare"}
+        start = rec.get("start_commit") or ""
+        diff = review.diff(cwd, "session", review.since_base(cwd, start))
+        files = [{k: f.get(k) for k in ("path", "old_path", "status", "additions", "deletions", "binary")}
+                 for f in diff["files"]]
+        for f in files:
+            f["path"], f["old_path"] = mask(f["path"], known), mask(f["old_path"] or "", known)
+            if not f["old_path"]:
+                f.pop("old_path")
+        commits = [{**c, "subject": mask(c["subject"], known)} for c in review.commits_since(cwd, start)]
+        status = review.git(cwd, "status", "--porcelain", check=False)
+        return {**out, "git": True, "branch": self._read_branch(cwd),   # read now: the cached one may predate a first commit
+                "since": start[:12] or "its folder had no commit when it started",
+                "commits": commits, "uncommitted": len([x for x in status.splitlines() if x.strip()]),
+                "files": files[:self.CHANGES_MAX_FILES], "files_left_out": max(0, len(files) - self.CHANGES_MAX_FILES),
+                "additions": diff.get("additions", 0), "deletions": diff.get("deletions", 0),
+                "next": "session_diff gives the changes themselves, one file or all, cut where you ask"}
+
+    def client_diff(self, client: dict, sid: str, path: str = "", max_lines: int = 0) -> dict:
+        """The changes since a session's start as unified text, one file or all, cut after max_lines lines (400 by
+        default, 2000 at most). Masked like a screen."""
+        from . import review
+        rec = self._readable(client, sid)
+        cwd = rec["cwd"]
+        if not os.path.isdir(cwd) or not review.is_repo(cwd):
+            raise ValueError("its folder is not a git repository: nothing to compare")
+        n = int(max_lines or self.DIFF_DEFAULT_LINES)
+        if not 20 <= n <= self.DIFF_MAX_LINES:
+            raise ValueError(f"max_lines: from 20 to {self.DIFF_MAX_LINES}")
+        files = review.diff(cwd, "session", review.since_base(cwd, rec.get("start_commit") or ""))["files"]
+        if path:
+            files = [f for f in files if path in (f["path"], f.get("old_path"))]
+            if not files:
+                raise ValueError(f"no change in « {path[:200]} » since its start (session_changes lists the files)")
+        text, shown, rest, cut = review.render(files, n)
+        known = self.known_secret_hashes()
+        return {"id": sid, "text": mask(text, known), "files": [mask(x, known) for x in shown],
+                "files_not_shown": [mask(x, known) for x in rest], "cut": cut, "max_lines": n}
+
+    # ---------------------------------------------------------------- Loop 010: the tool's trust (M32)
+    def engine_made(self, cwd: str, wt: str = "", base: str = "") -> bool:
+        """A clone a provisioning made in a root of the owner's policy, or a worktree the engine has just made beside
+        one. Nothing else: a folder the owner chose stays his to trust."""
+        roots = [os.path.realpath(r) for r in self.provisioner.policy()["roots"]]
+        clone = os.path.realpath(base if wt else cwd)
+        if not any(os.path.dirname(clone) == r for r in roots) or not self.provisioner.made_clone(clone):
+            return False
+        return (not wt) or os.path.realpath(cwd) == os.path.realpath(wt)
+
+    def record_trust(self, cwd: str, wt: str = "", base: str = "") -> str:
+        """Claude Code asks whether to trust each new git repository, a clone or a worktree under a trusted folder too.
+        For a folder the engine made itself, the documented key is written in that folder's entry of the tool's state
+        file, and nothing else: no file is made, an unreadable one is left alone. What was done, in a few words."""
+        if not self.trust_file:
+            return "off"
+        if not self.engine_made(cwd, wt, base):
+            return "not a folder the engine made"
+        folder = os.path.realpath(cwd)
+        try:
+            with open(self.trust_file, encoding="utf-8") as f:
+                data = json.load(f)
+            projects = data.get("projects") if isinstance(data, dict) else None
+            if projects is None and isinstance(data, dict):
+                projects = data["projects"] = {}
+            if not isinstance(projects, dict):
+                return "the tool's state file is not as expected: left alone"
+        except FileNotFoundError:
+            return "the tool has no state file yet: left alone"
+        except (OSError, ValueError):
+            return "the tool's state file could not be read: left alone"
+        entry = projects.get(folder)
+        if isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") is True:
+            return "trusted already"
+        if entry is not None and not isinstance(entry, dict):
+            return "the tool's state file is not as expected: left alone"
+        projects[folder] = {**(entry or {}), "hasTrustDialogAccepted": True}
+        tmp = f"{self.trust_file}.manager-{os.getpid()}"
+        try:
+            mode = os.stat(self.trust_file).st_mode & 0o777
+            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+            os.replace(tmp, self.trust_file)
+        except OSError:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return "the tool's state file could not be written: left alone"
+        return "recorded as trusted"
+
+    # ---------------------------------------------------------------- Loop 010: what a session is told (M28, M29, M31)
+    GIT_HOW = ("git in a repository's folder uses that repository's own key and GitHub's host keys, given to git alone "
+               "(GIT_SSH_COMMAND): git fetch, pull and push work there. A bare « ssh -T git@github.com » uses neither and "
+               "says the host is unknown: that proves nothing about git")
+    PUBLISHING = ("no tool of yours pushes, merges, tags or opens a pull request: a session of yours does it from its "
+                  "clone, when its push right allows it (git in my_profile)")
+    CONTAINED_ASKS = ("« contained » keeps a Claude Code session's reads in its folder; the tool then asks the person "
+                      "before a shell command it cannot read through, at every level, full too: the session may stop on "
+                      "a question (wait_for_session shows approval) until the owner answers it")
+
+    def start_notes(self, sid: str) -> list[str]:
+        """What a caller is told when its session starts: how git reaches the repository, who commits, its push right,
+        whether contained may stop it on a question."""
+        from . import review
+        d = self.get(sid)
+        notes = []
+        if d.get("repo_id") and d.get("repo"):
+            notes.append(self.GIT_HOW)
+        if os.path.isdir(d["cwd"]) and review.is_repo(d["cwd"]):
+            if not review.identity(d["cwd"]):
+                notes.append("git has no identity here (user.name, user.email): a commit fails until the owner sets "
+                             "one for the agents' user; the session should not invent one")
+            if not d["git_rights"]["push"]:
+                notes.append("this session may not push (the owner's MANAGER_CLIENT_GIT, or his setting for it)")
+        if d["tool"] == "claude" and d.get("access") == "contained":
+            notes.append(self.CONTAINED_ASKS)
+        trust = self._trusted.get(sid)
+        if trust and trust not in ("off", "not a folder the engine made"):
+            notes.append("the tool's trust for this folder: " + trust)
+        return notes
 
     def stoppable_by(self, sid: str, by: str = "", client: dict | None = None, mode: str = "stop") -> dict:
         """The session, when `by` (a session of manager) or `client` (from outside) may stop or interrupt it: an agent,
@@ -1615,6 +1776,9 @@ class Sessions:
 
     def _add_worktree(self, cwd: str, name: str) -> tuple[str, str]:
         root = self._git(cwd, "rev-parse", "--show-toplevel")
+        if not self._git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False):   # Loop 010, finding M30
+            raise ValueError("this repository has no commit yet, and a branch of its own needs one: start the session "
+                             "without a worktree, have it make the first commit, then ask for a worktree")
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "session"
         base_path = f"{root}-worktrees/{slug}"
         path, n = base_path, 2

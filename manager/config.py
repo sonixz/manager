@@ -55,6 +55,9 @@ VARIABLES = {
     "absolute path; its sign-in is the owner's, typed in a terminal he sees",
     "MANAGER_SECRETS_COMMAND": "an absolute path: the program that gives a session's secrets by name (names on its "
     "standard input, values or a sentence on its standard output); empty (default): no session gets a secret",
+    "MANAGER_TOOL_TRUST": "on (default): before Claude Code starts in a clone a provisioning made in the owner's roots, "
+    "or in a worktree the engine made beside it, that folder is recorded as trusted in the tool's state file "
+    "($CLAUDE_CONFIG_DIR/.claude.json, else ~/.claude.json), nothing else; off: never",
 }
 
 MEMORY_LEVELS = ("read", "propose_items", "propose_changes")
@@ -109,6 +112,8 @@ class Config:
     memory_name: str = DEFAULT_MEMORY_NAME
     gh: str = "gh"
     secrets_command: str = ""
+    tool_trust: bool = True
+    tool_state_file: str = ""
 
     @property
     def token_path(self) -> str:
@@ -214,6 +219,15 @@ def load(env=None) -> Config:
     if secrets_command and (not os.path.isabs(secrets_command) or not PROGRAM_OK.match(secrets_command)):
         raise ConfigError(f"{var}: {raw!r} is not an absolute path to a program")
 
+    raw, var = setting("TOOL_TRUST", env)   # Loop 010, finding M32
+    tool_trust = True
+    if raw:
+        if raw.strip().lower() not in ON_OFF:
+            raise ConfigError(f"{var}: {raw!r} is not on or off")
+        tool_trust = ON_OFF[raw.strip().lower()]
+    cdir = env.get("CLAUDE_CONFIG_DIR", "").strip()
+    tool_state_file = os.path.join(_expand(cdir, env), ".claude.json") if cdir else _expand("~/.claude.json", env)
+
     return Config(
         host=host,
         port=port,
@@ -229,4 +243,6 @@ def load(env=None) -> Config:
         memory_name=memory_name,
         gh=gh,
         secrets_command=secrets_command,
+        tool_trust=tool_trust,
+        tool_state_file=tool_state_file,
     )

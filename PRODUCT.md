@@ -116,6 +116,9 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
 - Loop 009: where the owner's policy allows it, a client connects one of his existing repositories in one call, seven
   steps recorded; with the policy line off (the default) nothing is made and the refusal names `connect` (tests, the
   run in docs/run-loop-009.md).
+- Loop 010: a client reads what its session did in two calls, the names then the diff it asks, masked, cut where it
+  asks; no client tool publishes work; a session in a clone the engine made starts without the tool's question of
+  trust (tests, the run in docs/run-loop-010.md).
 - No private key and no GitHub token in any answer, record or log (tests search them; the run's outputs too).
 - A session gets a repository's key only in that repository's folder, and a client's session only for a repository
   ticked for it (tests).

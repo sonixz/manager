@@ -28,7 +28,13 @@ def is_repo(cwd: str) -> bool:
 
 
 def head(cwd: str) -> str:
-    return git(cwd, "rev-parse", "HEAD", check=False).strip() if is_repo(cwd) else ""
+    """The commit checked out, '' when there is none (Loop 010: git prints « HEAD » itself when it fails, which was
+    recorded as a session's start in a repository without a commit)."""
+    if not is_repo(cwd):
+        return ""
+    out = subprocess.run(["git", "-C", cwd, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"], capture_output=True,
+                         text=True, timeout=30)
+    return out.stdout.strip() if out.returncode == 0 else ""
 
 
 def parse(diff_text: str) -> list[dict]:
@@ -146,3 +152,55 @@ def compose(comments: list[dict]) -> str:
         code = f'  (line: "{c["code"].strip()[:120]}")' if c.get("code", "").strip() else ""
         parts.append(f"{i}. {where} — {c['text'].strip()}{code}")
     return " ".join(parts)
+
+
+# ---------------------------------------------------------------- Loop 010: what a session did, for a caller (M24)
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # git's empty tree: the base of a folder that had no commit
+
+
+def since_base(cwd: str, start_commit: str) -> str:
+    """What « since its start » compares with: the commit it started from; a folder with no commit then, the empty tree
+    (everything made since is new); no commit now either, HEAD (diff() then compares the index)."""
+    if start_commit:
+        return start_commit
+    return EMPTY_TREE if head(cwd) else "HEAD"
+
+
+def commits_since(cwd: str, start_commit: str, limit: int = 50) -> list[dict]:
+    """The commits made since the session's start, newest first: short id and subject, nothing else."""
+    if not head(cwd):
+        return []
+    rng = [f"{start_commit}..HEAD"] if start_commit else ["HEAD"]
+    out = git(cwd, "log", "--no-color", f"--max-count={int(limit)}", "--format=%h%x09%s", *rng, check=False)
+    return [{"commit": c, "subject": s} for c, _, s in (line.partition("\t") for line in out.splitlines()) if c]
+
+
+def identity(cwd: str) -> bool:
+    """Whether git has who commits here (user.name and user.email, from any level of its configuration)."""
+    return all(git(cwd, "config", "--get", k, check=False).strip() for k in ("user.name", "user.email"))
+
+
+def render(files: list[dict], max_lines: int) -> tuple[str, list[str], list[str], bool]:
+    """The parsed files back as unified text, cut after max_lines lines: (text, files shown, files left out, cut)."""
+    lines: list[str] = []
+    shown: list[str] = []
+    cut = False
+    for i, f in enumerate(files):
+        block = [f"--- a/{f.get('old_path') or f['path']}", f"+++ b/{f['path']}  ({f['status']}, +{f['additions']} -{f['deletions']})"]
+        if f.get("binary"):
+            block.append("(a binary file: not shown)")
+        for h in f.get("hunks") or []:
+            block.append(h["header"])
+            block += [ln["t"] + ln["text"] for ln in h["lines"]]
+        if f.get("truncated"):
+            block.append("(this file's change is longer than the engine reads)")
+        room = max_lines - len(lines)
+        if room <= 2 and shown:
+            return "\n".join(lines), shown, [x["path"] for x in files[i:]], True
+        if len(block) > room:
+            lines += block[:max(room, 2)] + ["(cut here: ask session_diff for this file alone, or more lines)"]
+            shown.append(f["path"])
+            return "\n".join(lines), shown, [x["path"] for x in files[i + 1:]], True
+        lines += block
+        shown.append(f["path"])
+    return "\n".join(lines), shown, [], cut

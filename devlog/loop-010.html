@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 010 · A caller reads what its session did · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 010 · 2026-12-24 · accepted by the owner on 2026-12-24</p>
+<h1>A caller reads what its session did</h1>
+
+<h2>The owner's words</h2>
+<p>Relayed on 2026-12-24 by the hosted lab's session, translated: « Pushes must not be switched on from the assistant.
+It is not the one that holds the data. Pushes are handled through the coding agents. » Of the list that holds this
+loop's four parts: « all the small things to build are relevant. Structure the next work sessions. » Asked about the
+go: « OK, I think these are details, not blockers. »</p>
+<p>So a caller from outside gets <strong>no tool that pushes, merges, tags or opens a pull request</strong>; what is
+left of M24 is its reading part. With it, the lab's findings from his machine: <strong>M28</strong> a bare ssh made an
+agent believe it could not push, <strong>M29</strong> no git identity, <strong>M30</strong> a worktree before a first
+commit, <strong>M31</strong> « contained » asks at every level, <strong>M32</strong> the tool asks to trust every new
+clone.</p>
+
+<h2>What changed</h2>
+<ul>
+<li><strong>Reading what a session did</strong>: <code>session_changes</code> gives a session's last summary or last
+message, its branch, its commits since it started and the files changed with their counts; <code>session_diff</code>
+the changes themselves, one file or all, cut after <code>max_lines</code> (400 by default, 2000 at most). Only for a
+caller's own sessions and those under them; masked like a screen.</li>
+<li><strong>The tool's trust</strong>: before Claude Code starts in a clone a provisioning made in the owner's roots, or
+in a worktree the engine has just made beside it, the engine writes <code>hasTrustDialogAccepted</code> in that
+folder's entry of the tool's state file, and nothing else. A missing file is not made; Codex and folders the owner
+chose are not touched; <code>MANAGER_TOOL_TRUST=off</code> turns it off.</li>
+<li><strong>The owner's own route to create</strong>: <code>POST /provisions/plan</code> and <code>POST /provisions</code>,
+the same plan, steps and record as a caller's, recorded as <code>owner</code> and ticked for nobody.</li>
+<li><strong>What a start says</strong>: how git reaches the repository (its own key and GitHub's host keys, for git
+alone), a missing identity, a push right that is off, and that <code>contained</code> may stop a session on a
+question; <code>my_profile</code> and <code>repo_status</code> say it too. A worktree before a first commit is refused
+before anything is made.</li>
+<li>Found on the way: in a repository without a commit, <code>git rev-parse HEAD</code> prints « HEAD » as it fails,
+and the engine recorded that as the session's start. It now records nothing.</li>
+</ul>
+
+<h2>Seen on a running engine</h2>
+<p>An engine of its own (port 8747, its own tmux socket and data folder, its own <code>HOME</code>), stand-ins for the
+agents, GitHub's CLI, ssh and the key program. The full transcript is <a href="../docs/run-loop-010.md">docs/run-loop-010.md</a>.</p>
+<ul>
+<li>The owner creates <code>owner-notes</code> through his route: eight steps done, « kept for the owner, ticked for no
+caller ».</li>
+<li>The caller's MCP process lists 16 tools; « a tool that pushes, merges, tags or opens a pull request: none ».</li>
+<li>It creates <code>lab-app</code>; a worktree there is refused (« no commit yet »); a session in the clone starts,
+its notes say the four things above and « recorded as trusted »; the run's state file holds the new entry beside the
+ones it had.</li>
+<li>After a commit and a file left aside, <code>session_changes</code> lists both files and the commit;
+<code>session_diff</code> shows the code, the caller's own token written in it masked as ••••.</li>
+<li>Another caller asking the same session: refused.</li>
+</ul>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>Run</th><th class="num">Tests</th><th>Result</th></tr>
+<tr><td>Full suite, without the panel's library (Python 3.12.3)</td><td class="num">228</td><td>all passed, 30 skipped</td></tr>
+<tr><td>Full suite, with it (Textual 8.2.8)</td><td class="num">228</td><td>all passed, 7 skipped</td></tr>
+</table></div>
+<p>Six tests are new: a caller reads what its session did and nothing of others'; a session started before a first
+commit; no tool or route publishes; the trust recorded only for folders the engine made; the owner's route; what a
+start says. Two changed: the client's tool list (16 at level drive), and the root note, now one among others.</p>
+
+<h2>The owner's to decide</h2>
+<ul>
+<li>The trust record, on by default for the folders the engine made only (<code>MANAGER_TOOL_TRUST</code>): his to
+confirm. The tool's file is also written by running sessions; the engine writes it once, at a start, only when the key
+is missing.</li>
+<li>Whether a caller should read even this much (the reading part of M24): built, his to keep.</li>
+</ul>
+
+<h2>What is left</h2>
+<ul>
+<li>A caller's sessions that never wait and stay contained (M31, M33): the lab tries the tool's sandbox or its key
+that refuses instead of asking, on a machine, first.</li>
+<li>A git identity for the agents' user: the owner's choice of name and address, in the lab's install.</li>
+</ul>
+</main>
+</body>
+</html>

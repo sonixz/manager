@@ -130,7 +130,7 @@ flowchart TB
 |---|---|---|
 | `__main__.py`, `config.py` | read and check the settings, refuse the live Agent Manager GD's port, socket and folder, start the server | nothing |
 | `api.py` | one `ThreadingHTTPServer` on 127.0.0.1; JSON in and out; bodies capped at 1 MB; `/health` without a token; the owner's routes with the full token; a short list of routes with a session's token | `runtime/api_token` (0600, made once) |
-| `sessions.py` | everything done to a session; children capped at their parent's level and file access, two levels deep, four running per root; since Loop 004 a client's start, view and screen, and the recorded stop (`stop_by`, the owner's `stop`) with what the session was doing | `sessions/<id>/` (Claude Code settings, MCP config, permissions log, summaries) |
+| `sessions.py` | everything done to a session; children capped at their parent's level and file access, two levels deep, four running per root; since Loop 004 a client's start, view and screen, and the recorded stop (`stop_by`, the owner's `stop`) with what the session was doing; since Loop 010 what a client's session did since its start (`client_changes`, `client_diff`, read only, masked), the notes of a start (M28, M29, M31), the trust of Claude Code recorded for a folder the engine made (`record_trust`, M32) and a worktree refused before a first commit | `sessions/<id>/` (Claude Code settings, MCP config, permissions log, summaries) |
 | `tokens.py` | a token per session, made with its tmux session, revoked at archive and removal | table `session_tokens` (SHA-256 digests only) |
 | `store.py` | session records, conversations, summaries, comments, groups; columns added in place, as in the source (Loop 004: `client`, `stopped_at`, `stopped_by`, `stopped_by_name`, `stop_reason`, `final_state`, the source's own names; Loop 005: `memory`, `memory_note`, and the source's `brain_client` used for the access's id; Loop 006: the source's `repo_id`, now filled, and a `settings` table for what the owner sets at run time) | `data/sessions.sqlite3` |
 | `tmux.py`, `tmux.conf` | the private server by socket name, sessions `am_<id>`, `TMUX` removed from its environment | the tmux socket |
@@ -141,7 +141,7 @@ flowchart TB
 | `memory_relay.py` | the memory's MCP server as a session sees it: stdio, each message posted to the archivist's `/mcp` with the session's token, read from its file at each message | nothing |
 | `repos.py` | Loop 006 (carried from the source at `a268bea`): a repository by its SSH address, a key of its own made by `ssh-keygen` (ed25519), the check (`git ls-remote` with that key only), rotate, disconnect, clone, its folder's state and branches from the disk, the repository a folder belongs to | table `repos`; `keys/<id>/` (0600, folder 0700); `keys/known_hosts` |
 | `gh.py` | Loop 006: the owner's `gh` (`MANAGER_GH`), run without a shell or `GH_TOKEN`: its state from `gh auth status` without the token line, the sign-in command for the owner, a deploy key added and read back, whether a repository exists, a new repository, GitHub's published host keys | nothing (gh keeps its own sign-in) |
-| `provision.py` | Loop 006: the owner's policy (roots, public, write, accounts); a client's plan (every check, nothing done) and its provisioning in eight recorded steps, taken up again from the one that failed. Loop 009: the policy line `connect` (off, listed with `connect_repos`, any) and a client's connection of an existing repository, the same steps without `create`; each record has its `kind` | table `provisions` (column `kind` added to an older store); the policy in `settings` |
+| `provision.py` | Loop 006: the owner's policy (roots, public, write, accounts); a client's plan (every check, nothing done) and its provisioning in eight recorded steps, taken up again from the one that failed. Loop 009: the policy line `connect` (off, listed with `connect_repos`, any) and a client's connection of an existing repository, the same steps without `create`; each record has its `kind`. Loop 010: the owner's own route (`OWNER`, client id `owner`, ticked for nobody) and `made_clone`, which the trust record asks | table `provisions` (column `kind` added to an older store); the policy in `settings` |
 | `review.py`, `usage.py`, `host.py`, `host_history.py` | diffs and review comments; tokens from the agents' own logs; memory and processor from `/proc` | `data/host_history.sqlite3` |
 | `engine.py` | the engine as a process: the record it writes when it listens, telling it is this data folder's engine (pid alive with the same start mark, `/health` with the same instance id), a start in the background for the panel, a stop by that pid | `runtime/engine.json`, `runtime/engine.log` (both 0600) |
 | `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
@@ -378,6 +378,12 @@ Since Loop 009 the same flow serves `connect_repo` for a repository that exists:
 `/plan`), no `repo create`, the plan reading in addition the owner's line `connect` and whether his sign-in is an
 admin of the repository (`gh repo view --json viewerPermission`); then the seven steps from `folder`, recorded and
 taken up again the same way. The diagram is unchanged but for its first steps.
+
+Since Loop 010 the owner runs the same flow himself (`POST /provisions/plan`, `POST /provisions`, his token), recorded
+as `owner`; its last step ticks the repository for nobody. When a client then starts Claude Code in the clone, or in a
+worktree the engine makes beside it, the engine writes the tool's trust for that folder before the program starts, so
+the session does not wait on the tool's question. No step of this flow, and no client tool, pushes, merges, tags or
+opens a pull request: a coding session publishes from its clone.
 
 ## Constraints and trade-offs
 

@@ -39,7 +39,7 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   program; a record of every stop; each session's own access to the memory (an archivist); repositories connected
   with a key of their own, used by the sessions in their folder, and repositories created on GitHub in recorded steps,
   by the owner or a client he allowed; the panel in the terminal.
-- **How it was checked:** 222 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
+- **How it was checked:** 228 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
@@ -85,7 +85,22 @@ process reads the client's token from `<home>/mcp-clients/<id>.token` (0600); th
 | Level | Tools |
 |---|---|
 | `read` | `list_sessions`, `session_status`, `read_screen`: every session, reduced (no folder, no command) and masked; `list_repos`, `repo_status`: the repositories ticked for it |
-| `drive` | the five, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session`, `plan_repo`, `create_repo`, `plan_connect_repo`, `connect_repo` |
+| `drive` | the five, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session`, `session_changes`, `session_diff`, `plan_repo`, `create_repo`, `plan_connect_repo`, `connect_repo` |
+
+**No tool of a client pushes, merges, tags or opens a pull request** (Loop 010, the owner's rule: publishing is a
+coding session's, from its clone with the repository's own key, when its push right allows it). A client reads what
+its sessions did instead: `session_changes` gives a session's last summary (or its last message), its branch, its
+commits since it started and the files changed with their counts; `session_diff` the changes themselves, one file
+(`path`) or all, cut after `max_lines` lines (400 by default, 2000 at most). Only for sessions it started and those
+started under them; masked like a screen; nothing in the folder is changed.
+
+**What a start says** (Loop 010, the lab's M28, M29, M31). `start_session` answers with `notes`: in a repository's
+folder, that git there already uses the repository's own key and GitHub's host keys (a bare `ssh -T git@github.com`
+uses neither and says the host is unknown, which proves nothing about git); when git has no identity there
+(`user.name`, `user.email`), that a commit fails until you set one; when the session may not push; and with
+`contained` file access, that Claude Code then asks the person before a shell command it cannot read through, at every
+level, `full` too. `my_profile` says the first and the last, and `repo_status` whether the clone has an identity. A
+`worktree` on a repository that has no commit yet is refused before anything is made.
 
 A drive client starts Claude Code or Codex (never a shell) only in its **places**, the folders the owner named for it
 (it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`; `full` too where the engine
@@ -227,6 +242,24 @@ host key. `connect_repo` runs the same steps as a creation without `create` — 
 clone, check, give** — and the same call goes on from a step that failed. Nothing on GitHub changes but the deploy key
 added (read only unless your policy allows writing). A repository you connected yourself is refused: ticking it for a
 client stays yours. `GET /provisions` says for each its `kind` (`create` or `connect`) and its `client`.
+
+**Your own route to create a repository** (Loop 010, for the lab's console): `POST /provisions/plan` and
+`POST /provisions` with your token take what `plan_repo` and `create_repo` take, under your policy alone (roots,
+public, write, accounts), with the same checks, steps and record, taken up again from a step that failed. Its
+`client` is `owner`; its last step ticks it for no client: giving it to one stays a separate act
+(`POST /mcp-clients/<id>/set` with `repos`).
+
+```sh
+curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/provisions -d '{"name": "notes"}'
+```
+
+**The coding tool's trust for the folders the engine made** (Loop 010, the lab's M32). Claude Code asks whether to
+trust each new git repository, a clone or a worktree inside a trusted folder too, and a session waits on that question.
+Before Claude Code starts in a clone a provisioning made in one of your roots, or in a worktree the engine has just
+made beside it, the engine writes the tool's documented key (`hasTrustDialogAccepted`) in that folder's entry of the
+tool's state file (`$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.json`) and nothing else; a missing or unreadable
+file is left alone, and no other folder or tool is touched. `MANAGER_TOOL_TRUST=off` turns it off. The start's
+`notes` say what was done.
 
 ## Secrets given to a session
 
@@ -473,6 +506,7 @@ Environment variables only, all optional, checked at start. [`.env.example`](.en
 | `MANAGER_CLAUDE_DIR`, `MANAGER_CODEX_DIR` | the tools' own log folders | where token usage is read |
 | `MANAGER_CLIENT_MAX_RUNNING` | `2` | sessions a client from outside may have running at once, its own and those started under them; `0`: no limit |
 | `MANAGER_SECRETS_COMMAND` | empty (no secrets) | an absolute path: the program that gives a session's secrets by name; see [Secrets](#secrets-given-to-a-session) |
+| `MANAGER_TOOL_TRUST` | `on` | before Claude Code starts in a clone a provisioning made in your roots, or a worktree the engine made beside it, that folder is recorded as trusted in the tool's state file; `off`: never |
 | `MANAGER_CLIENT_FULL` | `off` | `on` only on a machine made to be a sandbox: the owner may then give a client the cap `full` (no permission prompts); `off`: a client's cap stops at `auto` |
 | `MANAGER_CLIENT_GIT` | `off` | `on`: a client's sessions may `git push`, merge and rebase by default; `off`: not until the owner allows it for a session (`POST /sessions/<id>/permissions`) |
 | `MANAGER_MEMORY_URL` | empty (no memory) | the archivist's address (`http://host:port`); set, each Claude Code or Codex session gets an access of its own |
@@ -508,7 +542,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 222 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 228 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 

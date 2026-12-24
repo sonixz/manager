@@ -1,11 +1,12 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 009, 2026-12-24 (not accepted yet, not pushed). The owner accepted
-Loops 004 to 008 on 2026-12-23, in this repository's session, and had the branch pushed (not main, no tag).
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 010, 2026-12-24. The owner accepted
+Loops 004 to 008 on 2026-12-23, and Loops 009 and 010 on 2026-12-24, in this repository's session, and had the branch
+pushed each time (not main, no tag).
 
 ## In one line
 
-Version 0.9.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.10.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -31,9 +32,39 @@ Since Loop 009 (0.9.0), a client the owner allowed connects one of his repositor
 `connect_repo`), the steps of a creation without `create`, behind the policy line `connect` (off by default, listed,
 or any); `GET /github` says for each key of the engine's user whether its private half can be opened (M25).
 
+Since Loop 010 (0.10.0), the owner's rule of 2026-12-24 — publishing is a coding session's, never a caller's —
+holds: no client tool pushes, merges, tags or opens a pull request; a client reads what its sessions did
+(`session_changes`, `session_diff`). A start says how git reaches a repository, whether commits have an identity and
+that `contained` may stop a session on a question (M28, M29, M31); a worktree before a first commit is refused (M30);
+Claude Code's trust is recorded for the folders the engine made (M32, `MANAGER_TOOL_TRUST`); the owner has his own
+route to create a repository (`POST /provisions`).
+
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 010
+
+The hosted lab's next-loop directive of 2026-12-24 (after the owner's rule on who pushes): M24's reading part, M32, the
+owner's route to create, M28 to M31. The run is [docs/run-loop-010.md](docs/run-loop-010.md); the tests are in
+`tests/python/test_repos.py`, with stand-ins for the agent, `gh`, `ssh` and the key program, and a state file of the
+tool in the test's own folder.
+
+| What | How it was verified |
+|---|---|
+| A client reads, for a session it started, its summary or last message, its branch, its commits and files since its start, then the diff of one file or all, cut at `max_lines`; a token written in a file is masked; nothing in the folder changes | `test_repos.py`, the run |
+| Another client's session, the owner's, an unknown one: refused (403, 404); `max_lines` out of range and a file with no change: 400 | `test_repos.py`, the run (another client) |
+| A session started before a first commit reads everything after as new; its start commit is recorded empty, no longer « HEAD » (a bug of `review.head`, found here) | `test_repos.py` |
+| No client tool's name pushes, merges, tags, pulls or releases; the client routes for those answer 403 or 404; the instructions say who publishes | `test_repos.py`, the run (16 tools listed) |
+| Claude Code in a clone a provisioning made, and in a worktree the engine made beside it: the folder's entry gets `hasTrustDialogAccepted` before the program starts; the rest of the file and its mode kept | `test_repos.py`, the run |
+| Codex, a clone the owner made by hand, a missing state file, `MANAGER_TOOL_TRUST` off: the file is left as it was, or not made | `test_repos.py` |
+| A worktree on a repository without a commit: refused before anything is made, saying what to do | `test_repos.py`, the run |
+| The owner plans and creates through `POST /provisions/plan` and `POST /provisions`: eight steps, taken up again after a failed one, `client` « owner », ticked for no client; a client's token gets 401 there | `test_repos.py`, the run |
+| `my_profile`, `start_session` and `repo_status` say how git reaches the repository, the push right, a missing identity, and that `contained` may ask | `test_repos.py`, the run |
+
+Tests: 228, offline (6 new; 2 changed: the client's tool list, 16 at level drive, and the root note, now one among
+others). Full runs on Python 3.12.3, after the last change to the code: without the panel's library 228 run, all
+passed, 30 skipped; with it (Textual 8.2.8) 228 run, all passed, 7 skipped. Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 009
 

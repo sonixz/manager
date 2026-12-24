@@ -652,6 +652,203 @@ class ReposTest(unittest.TestCase):
         self.answers += [json.dumps(x) for x in res]
         self.assert_no_secret_anywhere()
 
+    # ------------------------------------------------------------------ Loop 010: what a session did (M24, reading only)
+    def shop_for(self):
+        """owner1/shop with a commit, connected and cloned by the owner."""
+        self.github_repo("owner1/shop")
+        r = self.connect()
+        self.call("POST", f"/repos/{r['id']}/deploy-key", {})
+        self.call("POST", f"/repos/{r['id']}/clone", {"path": os.path.join(self.root, "shop")})
+        return r
+
+    def test_a_caller_reads_what_its_session_did_and_nothing_of_others(self):
+        r = self.shop_for()
+        c = self.client(repos=[r["id"]])
+        other = self.client(name="Other", repos=[r["id"]])
+        code, s1 = self.call("POST", "/client/sessions", {"name": "work", "repo": "shop"}, token=c["token"])
+        self.assertEqual(code, 201, s1)
+        clone = os.path.join(self.root, "shop")
+        # what the session does: a commit that holds the caller's own token, and a file not committed
+        with open(os.path.join(clone, "app.py"), "w") as f:
+            f.write("print('hello')\n" + f"TOKEN = '{c['token']}'\n" + "".join(f"x{i} = {i}\n" for i in range(60)))
+        subprocess.run(["git", "-C", clone, "add", "app.py"], check=True)
+        subprocess.run(["git", "-C", clone, "commit", "-q", "-m", "the app"], check=True)
+        with open(os.path.join(clone, "notes.txt"), "w") as f:
+            f.write("not committed\n")
+        self.s.store.add_summary(s1["id"], "", clone, os.path.join(self.home, "s.md"), "Made the app. Its token: " + c["token"])
+        code, ch = self.call("GET", f"/client/sessions/{s1['id']}/changes", token=c["token"])
+        self.assertEqual(code, 200, ch)
+        self.assertIn("Made the app", ch["summary"]["text"])
+        self.assertEqual([x["subject"] for x in ch["commits"]], ["the app"])
+        self.assertEqual({f["path"]: f["status"] for f in ch["files"]}, {"app.py": "added", "notes.txt": "added"})
+        self.assertEqual(ch["uncommitted"], 1)
+        self.assertEqual(ch["branch"], "main")
+        self.assertNotIn(c["token"], json.dumps(ch))
+        self.assertNotIn(self.tmp, json.dumps(ch))
+        # one file, then all of it cut where the caller asks
+        code, d1 = self.call("GET", f"/client/sessions/{s1['id']}/diff?path=app.py", token=c["token"])
+        self.assertEqual(code, 200, d1)
+        self.assertIn("+print('hello')", d1["text"])
+        self.assertIn("TOKEN = '••••'", d1["text"])
+        self.assertNotIn(c["token"], d1["text"])
+        self.assertFalse(d1["cut"])
+        code, d2 = self.call("GET", f"/client/sessions/{s1['id']}/diff?max_lines=20", token=c["token"])
+        self.assertTrue(d2["cut"])
+        self.assertLessEqual(len(d2["text"].splitlines()), 21)
+        self.assertEqual((d2["files"], d2["files_not_shown"]), (["app.py"], ["notes.txt"]))
+        self.assertEqual(self.call("GET", f"/client/sessions/{s1['id']}/diff?max_lines=5", token=c["token"])[0], 400)
+        self.assertEqual(self.call("GET", f"/client/sessions/{s1['id']}/diff?path=none.py", token=c["token"])[0], 400)
+        # another caller's session, and the owner's, are refused; nothing was changed in the folder
+        self.assertEqual(self.call("GET", f"/client/sessions/{s1['id']}/changes", token=other["token"])[0], 403)
+        self.assertEqual(self.call("GET", f"/client/sessions/{s1['id']}/diff", token=other["token"])[0], 403)
+        code, mine = self.call("POST", "/sessions", {"name": "owner's", "tool": "shell", "repo": r["id"]})
+        self.assertEqual(self.call("GET", f"/client/sessions/{mine['id']}/changes", token=c["token"])[0], 403)
+        self.assertEqual(self.call("GET", "/client/sessions/nosuch/changes", token=c["token"])[0], 404)
+        st = subprocess.run(["git", "-C", clone, "status", "--porcelain"], capture_output=True, text=True).stdout
+        self.assertEqual(st.strip(), "?? notes.txt")
+
+    def test_a_session_started_in_a_folder_with_no_commit_reads_everything_as_new(self):
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        self.assertEqual(self.call("POST", "/client/repos", {"name": "fresh"}, token=c["token"])[0], 201)
+        code, s1 = self.call("POST", "/client/sessions", {"name": "first", "repo": "fresh"}, token=c["token"])
+        self.assertEqual(code, 201, s1)
+        clone = os.path.join(self.root, "fresh")
+        self.assertEqual(self.s.store.get(s1["id"])["start_commit"], "")   # no commit then: nothing recorded
+        code, ch = self.call("GET", f"/client/sessions/{s1['id']}/changes", token=c["token"])
+        self.assertEqual((ch["commits"], ch["files"]), ([], []), ch)
+        with open(os.path.join(clone, "README.md"), "w") as f:
+            f.write("# fresh\n")
+        subprocess.run(["git", "-C", clone, "add", "."], check=True)
+        subprocess.run(["git", "-C", clone, "commit", "-q", "-m", "first commit"], check=True)
+        code, ch = self.call("GET", f"/client/sessions/{s1['id']}/changes", token=c["token"])
+        self.assertEqual([x["subject"] for x in ch["commits"]], ["first commit"])
+        self.assertEqual([f["path"] for f in ch["files"]], ["README.md"])
+        self.assertIn("no commit", ch["since"])
+
+    def test_no_tool_or_route_of_a_caller_publishes_work(self):
+        from manager import mcp_agents
+        names = [t["name"] for t in mcp_agents.CLIENT_READ + mcp_agents.CLIENT_DRIVE]
+        self.assertLessEqual({"session_changes", "session_diff"}, set(names))
+        for n in names:
+            for word in ("push", "merge", "tag", "pull", "release", "rebase", "finish"):
+                self.assertNotIn(word, n)
+        r = self.shop_for()
+        c = self.client(repos=[r["id"]])
+        code, s1 = self.call("POST", "/client/sessions", {"name": "work", "repo": "shop"}, token=c["token"])
+        for action in ("push", "merge", "finish", "tag", "pull-request", "permissions"):
+            self.assertIn(self.call("POST", f"/client/sessions/{s1['id']}/{action}", {}, token=c["token"])[0], (403, 404))
+        self.assertIn("pushes, merges, tags or opens a pull request", mcp_agents.CLIENT_INSTRUCTIONS)
+
+    # ------------------------------------------------------------------ Loop 010: the tool's trust (M32)
+    def trust_entries(self):
+        with open(self.trust, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_the_tools_trust_is_recorded_only_for_folders_the_engine_made(self):
+        self.trust = os.path.join(self.tmp, "tool-state.json")   # never the machine's own: a file of this test
+        with open(self.trust, "w") as f:
+            json.dump({"numStartups": 7, "projects": {"/somewhere": {"allowedTools": ["x"]}}}, f)
+        os.chmod(self.trust, 0o600)
+        self.s.trust_file = self.trust
+        self.s.client_max_running = 0   # this test starts more sessions than a caller's default limit
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        self.assertEqual(self.call("POST", "/client/repos", {"name": "made"}, token=c["token"])[0], 201)
+        made = os.path.realpath(os.path.join(self.root, "made"))
+        # a worktree before a first commit: refused before anything is made (M30)
+        before = len(self.s.store.all())
+        code, wt = self.call("POST", "/client/sessions", {"name": "wt", "repo": "made", "worktree": True}, token=c["token"])
+        self.assertEqual(code, 400, wt)
+        self.assertIn("no commit yet", wt["error"])
+        self.assertEqual(len(self.s.store.all()), before)
+        self.assertNotIn(made, self.trust_entries()["projects"])
+        # Claude Code in the clone a provisioning made: recorded before it starts, the rest of the file kept
+        code, s1 = self.call("POST", "/client/sessions", {"name": "in it", "repo": "made"}, token=c["token"])
+        self.assertEqual(code, 201, s1)
+        data = self.trust_entries()
+        self.assertEqual(data["projects"][made], {"hasTrustDialogAccepted": True})
+        self.assertEqual((data["numStartups"], data["projects"]["/somewhere"]), (7, {"allowedTools": ["x"]}))
+        self.assertEqual(stat.S_IMODE(os.stat(self.trust).st_mode), 0o600)
+        self.assertTrue(any("recorded as trusted" in n for n in s1["notes"]), s1["notes"])
+        # a worktree the engine makes beside it, once there is a commit
+        subprocess.run(["git", "-C", made, "commit", "-q", "--allow-empty", "-m", "first"], check=True)
+        code, s2 = self.call("POST", "/client/sessions", {"name": "branch", "repo": "made", "worktree": True}, token=c["token"])
+        self.assertEqual(code, 201, s2)
+        wt_path = os.path.realpath(self.s.get(s2["id"])["cwd"])
+        self.assertTrue(self.trust_entries()["projects"][wt_path]["hasTrustDialogAccepted"])
+        # Codex, a clone the owner made by hand, a missing file, the setting off: the file is left as it was
+        snapshot = self.trust_entries()
+        code, s3 = self.call("POST", "/client/sessions", {"name": "codex", "tool": "codex", "repo": "made",
+                                                          "worktree": True}, token=c["token"])
+        self.assertEqual(code, 201, s3)
+        self.assertEqual(self.trust_entries(), snapshot)
+        r = self.shop_for()
+        c2 = self.client(name="Two", repos=[r["id"]])
+        code, s4 = self.call("POST", "/client/sessions", {"name": "shop", "repo": "shop"}, token=c2["token"])
+        self.assertEqual(code, 201, s4)
+        self.assertEqual(self.trust_entries(), snapshot)
+        os.unlink(self.trust)
+        self.assertEqual(self.s.record_trust(made), "the tool has no state file yet: left alone")
+        self.assertFalse(os.path.exists(self.trust))
+        self.s.trust_file = ""
+        self.assertEqual(self.s.record_trust(made), "off")
+
+    # ------------------------------------------------------------------ Loop 010: the owner's own route to create
+    def test_the_owner_creates_a_repository_through_his_own_route(self):
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        code, pl = self.call("POST", "/provisions/plan", {"name": "ownapp"})
+        self.assertEqual(code, 200, pl)
+        self.assertTrue(pl["ready"], pl)
+        self.assertEqual(self.read_state()["repos"], {})
+        st = self.read_state()
+        st["fail"] = {"deploy_key": 1}
+        self.write_state(st)
+        code, out = self.call("POST", "/provisions", {"name": "ownapp"})
+        self.assertEqual((code, out["state"]), (200, "partial"), out)
+        code, out = self.call("POST", "/provisions", {"name": "ownapp"})
+        self.assertEqual((code, out["state"]), (201, "done"), out)
+        self.assertEqual(list(out["steps"]), ["create", "folder", "connect", "host_key", "deploy_key", "clone", "check", "give"])
+        self.assertIn("ticked for no caller", out["steps"]["give"]["detail"])
+        self.assertEqual(out["client"], "owner")
+        self.assertEqual(len([x for x in self.read_state()["calls"] if x == ["repo", "create"]]), 1)
+        # no caller has it; a caller cannot call the owner's route, nor take over his record
+        self.assertEqual(self.call("GET", "/client/repos", token=c["token"])[1]["repos"], [])
+        self.assertEqual(self.call("POST", "/provisions", {"name": "x"}, token=c["token"])[0], 401)
+        code, theirs = self.call("POST", "/client/repos/plan", {"name": "ownapp"}, token=c["token"])
+        self.assertFalse(theirs["ready"])
+        self.assertIn("owner1/ownapp", [p["owner_repo"] for p in self.call("GET", "/provisions")[1]["provisions"]])
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "ownapp", ".git")))
+        self.assert_no_secret_anywhere()
+
+    # ------------------------------------------------------------------ Loop 010: what a session is told (M28, M29, M31)
+    def test_a_start_says_how_git_reaches_the_repository_who_commits_and_what_contained_does(self):
+        r = self.shop_for()
+        c = self.client(repos=[r["id"]])
+        code, prof = self.call("GET", "/client/whoami", token=c["token"])
+        self.assertIn("bare", prof["git"]["how"])
+        self.assertIn("pull request", prof["applies"]["git"]["publishing"])
+        self.assertTrue(any("contained" in n and "question" in n for n in prof["applies"]["notes"]), prof["applies"]["notes"])
+        code, s1 = self.call("POST", "/client/sessions", {"name": "work", "repo": "shop"}, token=c["token"])
+        notes = " | ".join(s1["notes"])
+        self.assertIn("ssh -T git@github.com", notes)
+        self.assertIn("may not push", notes)
+        self.assertIn("question", notes)
+        self.assertNotIn("no identity", notes)   # the test's git configuration has one
+        self.assertTrue(self.call("GET", "/client/repos/shop", token=c["token"])[1]["git"]["identity"])
+        # no identity anywhere: the start and repo_status say it
+        empty = os.path.join(self.tmp, "empty-gitconfig")
+        open(empty, "w").close()
+        os.environ["GIT_CONFIG_GLOBAL"] = empty
+        code, s2 = self.call("POST", "/client/sessions", {"name": "work2", "repo": "shop", "tool": "codex"}, token=c["token"])
+        self.assertEqual(code, 201, s2)
+        notes = " | ".join(s2["notes"])
+        self.assertIn("no identity", notes)
+        self.assertNotIn("question", notes)   # Codex: Claude Code's read block is not there
+        code, rs = self.call("GET", "/client/repos/shop", token=c["token"])
+        self.assertFalse(rs["git"]["identity"])
+        self.assertIn("no git identity", rs["git"]["note"])
 
 if __name__ == "__main__":
     unittest.main()

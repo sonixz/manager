@@ -170,6 +170,14 @@ def make_handler(sessions: Sessions, token: str):
                     if method == "GET" and action == "screen":
                         q = parse_qs(url.query)
                         return self._reply(200, {"text": sessions.client_screen(sid, int(q.get("lines", ["40"])[0]))})
+                    if method == "GET" and action == "changes":   # Loop 010: what its session did (M24, reading only)
+                        return self._reply(200, sessions.client_changes(client, sid))
+                    if method == "GET" and action == "diff":
+                        q = parse_qs(url.query)
+                        lines = q.get("max_lines", ["0"])[0]
+                        if not lines.isdigit():
+                            raise ValueError("max_lines: a whole number")
+                        return self._reply(200, sessions.client_diff(client, sid, q.get("path", [""])[0], int(lines)))
                     if method == "POST" and action == "stop":   # its sessions and theirs
                         b = self._body()
                         return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
@@ -218,6 +226,14 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, sessions.provisioner.set_policy(self._body()))
             if parts == ["provisions"] and method == "GET":
                 return self._reply(200, {"provisions": sessions.provisioner.all()})
+            if parts in (["provisions"], ["provisions", "plan"]) and method == "POST":   # Loop 010: the owner's own route
+                from .provision import OWNER
+                b = self._body()
+                if parts[-1] == "plan":
+                    return self._reply(200, sessions.provisioner.plan(OWNER, b))
+                out = sessions.provisioner.provision(OWNER, b)
+                code = 201 if out.get("state") == "done" else (409 if out.get("state") == "refused" else 200)
+                return self._reply(code, out)
             if parts == ["repos"] and method == "GET":
                 return self._reply(200, {"repos": repos.all()})
             if parts == ["repos"] and method == "POST":
