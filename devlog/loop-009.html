@@ -99,6 +99,16 @@ with <code>listed</code> and <code>any</code> for him to choose.</li>
 pull request; whether it may tag and publish a release.</li>
 </ul>
 
+<h2>Found by the hosted lab on 36fa445</h2>
+<p><strong>M26</strong>: with <code>connect: listed</code>, the plan for a name off the list still asked GitHub, and
+answered with one refusal when the repository existed and two when it did not: a caller allowed only the listed ones
+could learn, name by name, which private repositories the owner's sign-in sees. Now, when the list, the address or the
+caller's right refuses, the plan stops there: GitHub is not asked and nothing is said of the repository. A test asks
+for two names off the list, one that exists and one that does not, and gets the same answer, with no call to GitHub.</p>
+<p>The lab's bench also found the three stand-ins kept without the execute bit in git (this repository lives on a
+Windows folder, where git does not see the bit), so a bench putting them first in <code>PATH</code> fell through to
+the real programs. They are now mode 755 in git.</p>
+
 <h2>What is left</h2>
 <ul>
 <li>M24, the next loop: read a session's branch (summary and diff, masked), then merge or a pull request, push, tag,

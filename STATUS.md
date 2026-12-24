@@ -47,6 +47,8 @@ tests are in `tests/python/test_repos.py`, with stand-ins for `gh`, `ssh` and th
 | A step that failed is said with what to do (`call connect_repo again`) and the same call finishes it; one key on GitHub | `test_repos.py`, the run |
 | Refused before anything is made, each naming the setting or what to do: not in `connect_repos`, does not exist, the sign-in not an admin, connected by the owner, a folder not empty, a key that may push against the policy, a bad name, no right in the profile, level read | `test_repos.py`, the run (three of them) |
 | The policy line is checked (off, listed, any; `owner/name`, an address read as one) | `test_repos.py` |
+| A name off the list is refused the same way whether it exists or not, and GitHub is not asked (the hosted lab's M26 on 36fa445) | `test_repos.py` |
+| The stand-ins `gh`, `ssh`, `ssh-keygen` are executable in git (the lab's bench found them at mode 644) | `git ls-files -s` |
 | A store made before this loop gains the column `kind`; its records are creations | `test_repos.py` |
 | `account_key_halves`: true, false when the private half is set aside (mode 000), null with only a `.pub`; the note follows; no content in the answer | `test_repos.py`, the run |
 

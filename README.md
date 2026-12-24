@@ -219,7 +219,9 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/provisio
 
 `plan_connect_repo` (`repo`: `owner/name`, its SSH or its web address; `root`; `name`, its folder, the repository's
 name by default; `write`) changes nothing and says every check, each failed one naming the setting or what to do:
-your policy's `connect` and its list, the root, the folder, `write`, `gh` signed in and its account, the repository on
+your policy's `connect` and its list (when these or the client's right refuse, the plan stops there: GitHub is not
+asked and nothing is said of the repository, so a client cannot learn what your sign-in sees — the lab's M26), the
+root, the folder, `write`, `gh` signed in and its account, the repository on
 GitHub and whether your sign-in is an **admin** of it (adding a deploy key needs it), a connection that exists, the
 host key. `connect_repo` runs the same steps as a creation without `create` — **folder, connect, host_key, deploy_key,
 clone, check, give** — and the same call goes on from a step that failed. Nothing on GitHub changes but the deploy key

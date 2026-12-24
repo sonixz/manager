@@ -383,6 +383,7 @@ class ReposTest(unittest.TestCase):
         self.assertIn("connect: off", out["error"])
         self.assertEqual((self.s.repos.all(), self.s.provisioner.all()), ([], []))
         self.assertEqual(self.read_state()["repos"]["owner1/shop"]["keys"], [])
+        self.assertNotIn("github", {x["check"] for x in out["checks"]})   # GitHub was not asked
         self.assertFalse(os.path.exists(os.path.join(self.root, "shop")))
         # the policy line is checked: three modes, owner/name in its list
         self.assertEqual(self.call("POST", "/provision/policy", {"connect": "all"})[0], 400)
@@ -453,7 +454,6 @@ class ReposTest(unittest.TestCase):
                                                                   "owner1/mine"]})
         c = self.client(provision=True)
         cases = [
-            ({"repo": "owner1/other"}, "connect", "connect_repos"),
             ({"repo": "owner1/ghost"}, "github", "does not exist"),
             ({"repo": "owner1/theirs"}, "github", "not an admin"),
             ({"repo": "owner1/mine"}, "connection", "connected in the engine already"),
@@ -461,6 +461,17 @@ class ReposTest(unittest.TestCase):
             ({"repo": "owner1/shop", "write": True}, "write", "may push"),
             ({"repo": "../x"}, "repo", "owner/name"),
         ]
+        # the lab's M26: a name off the list is refused the same way whether it exists or not, GitHub not asked
+        answers = []
+        for name in ("owner1/other", "owner1/nowhere"):
+            calls = len(self.read_state().get("calls", []))
+            code, out = self.call("POST", "/client/repos/connect/plan", {"repo": name}, token=c["token"])
+            failed = [(x["check"], x["detail"].replace(name, "<repo>")) for x in out["checks"] if not x["ok"]]
+            self.assertEqual([f[0] for f in failed], ["connect"], out)
+            self.assertIn("connect_repos", failed[0][1])
+            self.assertEqual(self.read_state().get("calls", [])[calls:], [], "GitHub was asked")
+            answers.append((failed, out["folder"], out["visibility"]))
+        self.assertEqual(answers[0], answers[1])
         for body, check, words in cases:
             code, out = self.call("POST", "/client/repos/connect", body, token=c["token"])
             self.assertEqual(code, 409, (body, out))

@@ -444,6 +444,12 @@ class Provisioner:
         else:
             check("connect", True, "the owner's policy lets this client connect "
                   + ("the repositories he listed" if mode == "listed" else "any repository his sign-in reaches"))
+        if not all(c["ok"] for c in checks):
+            # the right, the address or the policy refuses: stop here. GitHub is not asked and nothing is said of the
+            # repository, so that a caller cannot learn, name by name, what the owner's sign-in sees (the lab's M26)
+            return {"ready": False, "owner_repo": owner_repo, "url": "", "folder": "", "visibility": "", "write": False,
+                    "checks": checks, "steps": {k: {"state": "to do"} for k in STEPS_BY_KIND["connect"]},
+                    "provision": "", "resumes": False, "_root": "", "_name": ""}
         write = pol["write"] if a.get("write") is None else bool(a["write"])
         root = str(a.get("root") or "")
         by_name = {os.path.basename(r): r for r in pol["roots"]}
