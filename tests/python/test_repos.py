@@ -366,6 +366,137 @@ class ReposTest(unittest.TestCase):
         self.assertEqual(len(creates), 1)  # the repository was made once
         self.assertEqual(len(self.read_state()["repos"]["owner1/resumed"]["keys"]), 1)
 
+    # ------------------------------------------------------------------ Loop 009: an existing repository (M23)
+    def test_connecting_an_existing_repository_is_off_until_the_policy_says_so(self):
+        self.github_repo("owner1/shop")
+        self.call("POST", "/provision/policy", {"roots": [self.root]})
+        c = self.client(provision=True)
+        code, lst = self.call("GET", "/client/repos", token=c["token"])
+        self.assertEqual(lst["provision"]["connect"], "off")
+        code, pl = self.call("POST", "/client/repos/connect/plan", {"repo": "owner1/shop"}, token=c["token"])
+        failed = {x["check"]: x for x in pl["checks"] if not x["ok"]}
+        self.assertEqual((pl["ready"], list(failed)), (False, ["connect"]), pl)
+        self.assertIn("connect: off", failed["connect"]["detail"])
+        self.assertIn("listed or any", failed["connect"]["action"])
+        code, out = self.call("POST", "/client/repos/connect", {"repo": "owner1/shop"}, token=c["token"])
+        self.assertEqual((code, out["state"]), (409, "refused"), out)
+        self.assertIn("connect: off", out["error"])
+        self.assertEqual((self.s.repos.all(), self.s.provisioner.all()), ([], []))
+        self.assertEqual(self.read_state()["repos"]["owner1/shop"]["keys"], [])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "shop")))
+        # the policy line is checked: three modes, owner/name in its list
+        self.assertEqual(self.call("POST", "/provision/policy", {"connect": "all"})[0], 400)
+        self.assertEqual(self.call("POST", "/provision/policy", {"connect_repos": ["not a repo"]})[0], 400)
+        code, pol = self.call("POST", "/provision/policy", {"connect": "listed",
+                                                           "connect_repos": ["git@github.com:owner1/shop.git"]})
+        self.assertEqual((code, pol["connect_repos"]), (200, ["owner1/shop"]))
+
+    def test_a_client_connects_an_existing_repository_in_recorded_steps(self):
+        self.github_repo("owner1/shop", branch="feature-x")
+        self.call("POST", "/provision/policy", {"roots": [self.root], "connect": "any"})
+        c = self.client(provision=True)
+        code, pl = self.call("POST", "/client/repos/connect/plan", {"repo": "https://github.com/owner1/shop"},
+                             token=c["token"])
+        self.assertTrue(pl["ready"], pl)
+        self.assertEqual(list(pl["steps"]), ["folder", "connect", "host_key", "deploy_key", "clone", "check", "give"])
+        self.assertEqual((pl["owner_repo"], pl["folder"], pl["visibility"]), ("owner1/shop", "projects/shop", "private"))
+        self.assertEqual(self.s.repos.all(), [])   # the plan made nothing
+        code, out = self.call("POST", "/client/repos/connect", {"repo": "owner1/shop"}, token=c["token"])
+        self.assertEqual((code, out["state"], out["kind"]), (201, "done", "connect"), out)
+        self.assertEqual(out["steps"]["clone"]["branch"], "main")
+        st = self.read_state()
+        self.assertEqual([k["read_only"] for k in st["repos"]["owner1/shop"]["keys"]], [True])
+        self.assertNotIn(["repo", "create"], st["calls"])   # nothing made on GitHub but the key
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "shop", "README.md")))
+        code, lst = self.call("GET", "/client/repos", token=c["token"])
+        self.assertEqual([x["name"] for x in lst["repos"]], ["shop"])
+        code, status = self.call("GET", "/client/repos/owner1%2Fshop", token=c["token"])
+        self.assertEqual(status["provision"]["kind"], "connect")
+        code, sess = self.call("POST", "/client/sessions", {"name": "work on it", "repo": "shop"}, token=c["token"])
+        self.assertEqual(code, 201, sess)
+        self.assertNotIn(self.tmp, json.dumps(out) + json.dumps(pl) + json.dumps(lst))
+        self.assert_no_secret_anywhere()
+        # the owner sees who brought it in, when and how
+        code, provs = self.call("GET", "/provisions")
+        self.assertEqual([(p["owner_repo"], p["kind"], p["client"]) for p in provs["provisions"]],
+                         [("owner1/shop", "connect", c["id"])])
+
+    def test_a_connection_stopped_at_a_step_is_taken_up_again(self):
+        self.github_repo("owner1/shop")
+        self.call("POST", "/provision/policy", {"roots": [self.root], "connect": "listed", "connect_repos": ["owner1/shop"]})
+        c = self.client(provision=True)
+        st = self.read_state()
+        st["fail"] = {"deploy_key": 1}
+        self.write_state(st)
+        code, out = self.call("POST", "/client/repos/connect", {"repo": "owner1/shop", "name": "shop-here"},
+                              token=c["token"])
+        self.assertEqual((code, out["state"]), (200, "partial"), out)
+        self.assertEqual(out["steps"]["deploy_key"]["state"], "failed")
+        self.assertIn("call connect_repo again", out["steps"]["deploy_key"]["action"])
+        code, out2 = self.call("POST", "/client/repos/connect", {"repo": "owner1/shop"}, token=c["token"])
+        self.assertEqual((code, out2["state"], out2["folder"]), (201, "done", "projects/shop-here"), out2)
+        self.assertEqual(len(self.read_state()["repos"]["owner1/shop"]["keys"]), 1)
+
+    def test_what_a_connection_may_not_do_is_refused_before_anything_is_made(self):
+        self.github_repo("owner1/shop")
+        self.github_repo("owner1/other")
+        self.github_repo("owner1/theirs")
+        st = self.read_state()
+        st["repos"]["owner1/theirs"]["permission"] = "WRITE"
+        self.write_state(st)
+        self.github_repo("owner1/mine")
+        self.connect("owner1/mine")   # the owner connected it himself
+        os.makedirs(os.path.join(self.root, "busy"))
+        open(os.path.join(self.root, "busy", "notes.txt"), "w").close()
+        self.call("POST", "/provision/policy", {"roots": [self.root], "connect": "listed",
+                                                "connect_repos": ["owner1/shop", "owner1/ghost", "owner1/theirs",
+                                                                  "owner1/mine"]})
+        c = self.client(provision=True)
+        cases = [
+            ({"repo": "owner1/other"}, "connect", "connect_repos"),
+            ({"repo": "owner1/ghost"}, "github", "does not exist"),
+            ({"repo": "owner1/theirs"}, "github", "not an admin"),
+            ({"repo": "owner1/mine"}, "connection", "connected in the engine already"),
+            ({"repo": "owner1/shop", "name": "busy"}, "folder", "not empty"),
+            ({"repo": "owner1/shop", "write": True}, "write", "may push"),
+            ({"repo": "../x"}, "repo", "owner/name"),
+        ]
+        for body, check, words in cases:
+            code, out = self.call("POST", "/client/repos/connect", body, token=c["token"])
+            self.assertEqual(code, 409, (body, out))
+            failed = {x["check"]: x for x in out["checks"] if not x["ok"]}
+            self.assertIn(check, failed, (body, out))
+            self.assertIn(words, failed[check]["detail"], (body, failed[check]))
+            self.assertTrue(failed[check].get("action"), (body, failed[check]))
+        self.assertEqual([r["name"] for r in self.s.repos.all()], ["mine"])
+        self.assertEqual(self.s.provisioner.all(), [])
+        self.assertEqual(self.read_state()["repos"]["owner1/shop"]["keys"], [])
+        # a client without the right, or at level read, is refused too
+        c2 = self.client(name="Other", provision=False)
+        code, pl = self.call("POST", "/client/repos/connect/plan", {"repo": "owner1/shop"}, token=c2["token"])
+        self.assertIn("permission", {x["check"] for x in pl["checks"] if not x["ok"]})
+        code, rc = self.call("POST", "/mcp-clients", {"name": "Reader", "level": "read"})
+        with open(os.path.join(self.home, "mcp-clients", rc["id"] + ".token")) as f:
+            self.assertEqual(self.call("POST", "/client/repos/connect", {"repo": "owner1/shop"},
+                                       token=f.read().strip())[0], 403)
+
+    def test_a_store_made_before_loop_009_gains_the_kind_of_each_record(self):
+        db = os.path.join(self.tmp, "old.sqlite3")
+        with sqlite3.connect(db) as c:
+            c.execute("CREATE TABLE provisions (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, owner_repo TEXT NOT NULL "
+                      "UNIQUE, name TEXT NOT NULL, visibility TEXT NOT NULL, write INTEGER NOT NULL, local_path TEXT NOT "
+                      "NULL, repo_id TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL DEFAULT '{}', state TEXT NOT NULL "
+                      "DEFAULT 'planned', created REAL NOT NULL, updated REAL NOT NULL)")
+            c.execute("INSERT INTO provisions VALUES ('p1','c1','owner1/old','old','private',0,'/x/old','','{}','done',1,1)")
+        old_path = self.s.store.path
+        self.s.store.path = db
+        try:
+            from manager.provision import Provisioner
+            pv = Provisioner(self.s)
+            self.assertEqual(pv.record("owner1/old")["kind"], "create")
+        finally:
+            self.s.store.path = old_path
+
     def test_what_exists_and_what_the_policy_refuses_are_refused_before_anything_is_made(self):
         self.call("POST", "/provision/policy", {"roots": [self.root]})
         c = self.client(provision=True)
@@ -432,6 +563,19 @@ class ReposTest(unittest.TestCase):
         self.assertEqual(st["account_keys"], ["~/.ssh/id_ed25519"])
         self.assertIn("every repository of the account", st["account_key_note"])
         self.assertNotIn("PRIVATE-HALF", json.dumps(st))
+        self.assertEqual(st["account_key_halves"], [{"name": "~/.ssh/id_ed25519", "private_half": True}])
+        # M25: its private half set aside (not this user's to open): the note says sessions cannot use it
+        os.chmod(os.path.join(ssh, "id_ed25519"), 0)
+        try:
+            code, st = self.call("GET", "/github")
+        finally:
+            os.chmod(os.path.join(ssh, "id_ed25519"), 0o600)
+        self.assertEqual(st["account_key_halves"], [{"name": "~/.ssh/id_ed25519", "private_half": False}])
+        self.assertNotIn("every repository", st["account_key_note"])
+        self.assertIn("cannot open its private half", st["account_key_note"])
+        os.remove(os.path.join(ssh, "id_ed25519"))
+        code, st = self.call("GET", "/github")
+        self.assertEqual(st["account_key_halves"], [{"name": "~/.ssh/id_ed25519", "private_half": None}])
 
     def test_the_gh_setting(self):
         self.assertEqual(config.load({"HOME": self.tmp}).gh, "gh")

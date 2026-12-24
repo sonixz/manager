@@ -166,7 +166,7 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(listed["me"], c["id"])
         self.call("POST", f"/mcp-clients/{c['id']}/set", {"level": "drive"})
         tools, _ = self.mcp(c, [])
-        self.assertEqual(len(tools), 12)
+        self.assertEqual(len(tools), 14)   # Loop 009: plan_connect_repo, connect_repo
         self.assertEqual(
             set(tools),
             {
@@ -182,6 +182,8 @@ class ClientsTest(unittest.TestCase):
                 "repo_status",
                 "plan_repo",
                 "create_repo",
+                "plan_connect_repo",
+                "connect_repo",
             },
         )
         token = self.token(c)

@@ -2,7 +2,12 @@
 
 What is left, in order. The owner decides what goes into each loop; items marked **proposed** are not decided.
 
-1. **The owner's decisions of Loops 004 to 008:** how many sessions a client may have running
+1. **M24, a caller finishes what its sessions did** (the hosted lab's directive of 2026-12-24, next): read a session's
+   branch (summary and diff, masked like a screen), then for a session it started merge its branch or open a pull
+   request, push, tag; each act behind the session's own git rights and a policy line, off by default, recorded like a
+   stop, a refusal naming the setting. To name as the owner's: merge into the default branch or a pull request only;
+   tags and releases.
+2. **The owner's decisions of Loops 004 to 009:** how many sessions a client may have running
    (`MANAGER_CLIENT_MAX_RUNNING`, 2 by default), whether a client's sessions may push and merge by default
    (`MANAGER_CLIENT_GIT`, off by default), places named by the owner — the defaults stand, the owner's to change;
    a session's level in the memory (`MANAGER_MEMORY_LEVEL`, propose_items by default) and whether a stop should take
@@ -10,39 +15,41 @@ What is left, in order. The owner decides what goes into each loop; items marked
    in the provisioning policy, the key following the folder, `MANAGER_GH`, the settings table, a revoked client
    removed in two steps (revoke, then remove); Loop 007's proposals: two keys for `full` (`MANAGER_CLIENT_FULL` and
    the cap), `contained` as a client's default access; Loop 008's: the provider as a command, values asked at the
-   start, a client's secrets named in its profile and asked by its call.
-2. **Carry the lab's main to this engine** (the owner's wish, relayed 2026-12-23: the engine's main should carry what
+   start, a client's secrets named in its profile and asked by its call; Loop 009's: the policy line `connect` (off by
+   default; listed or any, his to choose), the same profile right as for creating, a repository he connected himself
+   refused to a caller.
+3. **Carry the lab's main to this engine** (the owner's wish, relayed 2026-12-23: the engine's main should carry what
    the hosted lab runs): a pull request from the branch to `main`, the tests on the five Python versions in CI, the merge,
    then the version's tag. Only on the owner's word in this repository's session.
-3. **The engine under a user apart from its sessions** (asked by the hosted lab; Loop 008's report says the smallest
+4. **The engine under a user apart from its sessions** (asked by the hosted lab; Loop 008's report says the smallest
    way: the tmux server started as the agents' user, `server-access` for the engine's user, a private folder and a
    shared one). It closes M10 for the engine's token, the clients' tokens, the memory's owner token and the
    provider's access.
-4. **The memory without the archivist's owner token** (asked by the hosted lab, Loop 007's report): once the engine and
+5. **The memory without the archivist's owner token** (asked by the hosted lab, Loop 007's report): once the engine and
    its sessions are one ordinary user, a session's script can read that file. Proposed: a narrower token from the
    archivist that may only make and revoke accesses of its own name, at `propose_items` at most; later, the engine as
    a user of its own, apart from the sessions'.
-5. **A client's MCP process that cannot read its token ends with an error** (M15), instead of answering with no tool.
-6. **A client's recent calls as a list** (M14), not only a count and a last time.
-7. **A level limited to a client's own sessions** (M16, a question for the owner): today the level that reads shows
+6. **A client's MCP process that cannot read its token ends with an error** (M15), instead of answering with no tool.
+7. **A client's recent calls as a list** (M14), not only a count and a last time.
+8. **A level limited to a client's own sessions** (M16, a question for the owner): today the level that reads shows
    every session's screen, masked.
-8. **A level that never asks** (proposed, Loop 007): `dontAsk` with a list of what is allowed beforehand, the owner's to
+9. **A level that never asks** (proposed, Loop 007): `dontAsk` with a list of what is allowed beforehand, the owner's to
    decide, tried with the real tool; and push and merge per client instead of `MANAGER_CLIENT_GIT` for all. Check the
    ask level's flag value (`default` is not among Claude Code 2.1.357's listed choices; `manual` is).
-9. **The real GitHub CLI and a real deploy key** (owner's go): Loop 006 was checked against stand-ins only; `gh auth
+10. **The real GitHub CLI and a real deploy key** (owner's go): Loop 006 was checked against stand-ins only; `gh auth
    status` changes its wording between versions.
-10. **`manager doctor` checks the memory and GitHub settings** (Loop 005 did config only): the archivist answering,
+11. **`manager doctor` checks the memory and GitHub settings** (Loop 005 did config only): the archivist answering,
    `gh` found and signed in, where it keeps its token.
-11. **A real tunnel and a real assistant** on a client (owner's go): the command given to a tunnel.
-12. **See CI pass** on Loop 003's commits, Python 3.14 included (no 3.14 on the machine where it was built).
-13. **The two panes, tried further** in a person's terminal: the mouse's drag to copy and its wheel, OSC 52 to the
+12. **A real tunnel and a real assistant** on a client (owner's go): the command given to a tunnel.
+13. **See CI pass** on Loop 003's commits, Python 3.14 included (no 3.14 on the machine where it was built).
+14. **The two panes, tried further** in a person's terminal: the mouse's drag to copy and its wheel, OSC 52 to the
    clipboard, `clip.exe` and `wslview` under WSL, and a terminal or system that takes Ctrl+Space.
-14. **Try Codex** with a real session (owner's go needed): does it hand `MANAGER_SESSION_TOKEN` to its MCP servers.
-15. **The states of a real agent, closer** (proposed): « working » before the first hook (a folder-trust question),
+15. **Try Codex** with a real session (owner's go needed): does it hand `MANAGER_SESSION_TOKEN` to its MCP servers.
+16. **The states of a real agent, closer** (proposed): « working » before the first hook (a folder-trust question),
    and the turn back to « working » after « done » seen in Loop 002 (docs/real-agent-loop-002.md).
-16. **The third timing test** (`test_cli`, the engine answers `/health`): it failed once in Loop 001's check; not seen
+17. **The third timing test** (`test_cli`, the engine answers `/health`): it failed once in Loop 001's check; not seen
    since. Watch CI.
-17. **The panel, next** (proposed; the owner's order is not known; from the study,
+18. **The panel, next** (proposed; the owner's order is not known; from the study,
    docs/panel-and-agent-manager-gd.md):
    - a queue of the sessions waiting, with approve and refuse;
    - a session's level and access after its start;
@@ -57,16 +64,16 @@ What is left, in order. The owner decides what goes into each loop; items marked
    - a movable divider;
    - the focus key chosen by the person;
    - first message and worktree in the start dialog.
-18. **Start the engine at login** (proposed): a user service, so that the sessions' engine is there before the panel.
-19. **Keep the full token, the memory tokens and the repositories' keys out of reach of sessions** (proposed; the rest of M10): a folder the sessions cannot read, or an OS sandbox
+19. **Start the engine at login** (proposed): a user service, so that the sessions' engine is there before the panel.
+20. **Keep the full token, the memory tokens and the repositories' keys out of reach of sessions** (proposed; the rest of M10): a folder the sessions cannot read, or an OS sandbox
    for every tool, not only Claude Code.
-20. **The host history on the monotonic clock** (proposed): its readings are stamped with the wall clock, which steps
+21. **The host history on the monotonic clock** (proposed): its readings are stamped with the wall clock, which steps
    under WSL.
-21. **Other MCP servers for a session** (proposed; the hosted lab's directive of Loop 041): the method's public server,
+22. **Other MCP servers for a session** (proposed; the hosted lab's directive of Loop 041): the method's public server,
    the owner's own list, given at a start like the memory.
-22. **Parts that may come back** (proposed, each by name): experts, the MCP catalog, the vault and secrets, the
+23. **Parts that may come back** (proposed, each by name): experts, the MCP catalog, the vault and secrets, the
    orchestrator, a session lent to a client.
-23. **The one-screen panel's test in a clean environment** (`test_panel`: a session screen passes the menu keys): it
+24. **The one-screen panel's test in a clean environment** (`test_panel`: a session screen passes the menu keys): it
    fails when HOME is empty, at 0.3.0 too, because the shell's notice about sudo fills the screen it reads.
-24. **Type the carried modules** (proposed), one at a time, without changing their behaviour.
-25. **Releases** (owner's decision): tags and what each one promises.
+25. **Type the carried modules** (proposed), one at a time, without changing their behaviour.
+26. **Releases** (owner's decision): tags and what each one promises.

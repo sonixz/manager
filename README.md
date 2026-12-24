@@ -39,7 +39,7 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   program; a record of every stop; each session's own access to the memory (an archivist); repositories connected
   with a key of their own, used by the sessions in their folder, and repositories created on GitHub in recorded steps,
   by the owner or a client he allowed; the panel in the terminal.
-- **How it was checked:** 217 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
+- **How it was checked:** 222 tests, offline (Python 3.12 for 0.5.0 and 0.6.0; 3.13 in earlier loops), with and without the panel's library (the
   panel's own tests drive it with real key presses against a real engine); a run from a fresh clone
   ([docs/validation-loop-001.md](docs/validation-loop-001.md)); the panel in a real terminal
   ([docs/panel-run-loop-002.md](docs/panel-run-loop-002.md)), and from one command with no agent CLI installed
@@ -85,7 +85,7 @@ process reads the client's token from `<home>/mcp-clients/<id>.token` (0600); th
 | Level | Tools |
 |---|---|
 | `read` | `list_sessions`, `session_status`, `read_screen`: every session, reduced (no folder, no command) and masked; `list_repos`, `repo_status`: the repositories ticked for it |
-| `drive` | the five, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session`, `plan_repo`, `create_repo` |
+| `drive` | the five, and `my_profile`, `start_session`, `send_to_session`, `wait_for_session`, `stop_session`, `plan_repo`, `create_repo`, `plan_connect_repo`, `connect_repo` |
 
 A drive client starts Claude Code or Codex (never a shell) only in its **places**, the folders the owner named for it
 (it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`; `full` too where the engine
@@ -176,8 +176,10 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/repos -d
 engine's user; `GET /github` gives the command (`gh auth login --hostname github.com --web --git-protocol ssh`) and
 says whom it is signed in as, with which scopes, and where it keeps its token. The sign-in reaches your whole account,
 as you want; if `gh` offers to make and upload an SSH key of the account, that answer is yours. `account_keys` names
-the engine's user's own keys (`~/.ssh/id_*`, never read) and `account_key_note` says that such a key, if it is on the
-account, lets every session reach every repository with it. The engine runs `gh` without a shell,
+the engine's user's own keys (`~/.ssh/id_*`, never read); `account_key_halves` gives each with `private_half`: whether
+that user may open its private half (true, false, or null when there is only a `.pub`), from its permissions, nothing
+read (Loop 009, the lab's M25). `account_key_note` says that a key it may open, if it is on the account, lets every
+session reach every repository with it, and that one it cannot open is of no use to the sessions. The engine runs `gh` without a shell,
 without `GH_TOKEN` or `GITHUB_TOKEN`, never types the sign-in and never reads the token. With it:
 `POST /repos/<id>/deploy-key` (`{"write": false}`) adds the public key as the repository's deploy key and reads it back
 from GitHub's API.
@@ -205,6 +207,24 @@ before anything is made; a visibility is never changed. GitHub's SSH host keys c
 HTTPS) into the engine's `known_hosts` before the first SSH contact, and a known key that differs stops it. At the
 end the repository is ticked for the client, and `start_session` with `"repo"` works there. `repo_status` gives the
 steps, or a repository's branches; `GET /provisions` lists them all for you.
+
+**A client may connect one of your repositories that exists** (Loop 009) when your policy's line `connect` says so:
+`off` by default; `listed`, only the repositories you name in `connect_repos` (`owner/name`); `any`, any repository
+your `gh` sign-in reaches. The same profile right as above (`provision: true`, level `drive`) and a root are needed.
+
+```sh
+curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8730/provision/policy \
+  -d '{"connect": "listed", "connect_repos": ["you/shop"]}'
+```
+
+`plan_connect_repo` (`repo`: `owner/name`, its SSH or its web address; `root`; `name`, its folder, the repository's
+name by default; `write`) changes nothing and says every check, each failed one naming the setting or what to do:
+your policy's `connect` and its list, the root, the folder, `write`, `gh` signed in and its account, the repository on
+GitHub and whether your sign-in is an **admin** of it (adding a deploy key needs it), a connection that exists, the
+host key. `connect_repo` runs the same steps as a creation without `create` — **folder, connect, host_key, deploy_key,
+clone, check, give** — and the same call goes on from a step that failed. Nothing on GitHub changes but the deploy key
+added (read only unless your policy allows writing). A repository you connected yourself is refused: ticking it for a
+client stays yours. `GET /provisions` says for each its `kind` (`create` or `connect`) and its `client`.
 
 ## Secrets given to a session
 
@@ -486,7 +506,7 @@ socket, never `agmgd`).
 ## Tests and checks
 
 ```sh
-python3 -m unittest discover -s tests/python -t .     # 217 tests, offline; tmux and git needed for most
+python3 -m unittest discover -s tests/python -t .     # 222 tests, offline; tmux and git needed for most
 python3 tools/check_public.py                         # no machine path, key, or private note in the tracked files
 ```
 

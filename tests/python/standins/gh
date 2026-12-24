@@ -45,7 +45,7 @@ elif a[:2] == ["repo", "view"]:
         sys.exit(1)
     bare = os.path.join(ROOT, a[2] + ".git")
     empty = subprocess.run(["git", "-C", bare, "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True).returncode != 0
-    print(json.dumps({"visibility": r["visibility"].upper(), "isEmpty": empty}))
+    print(json.dumps({"visibility": r["visibility"].upper(), "isEmpty": empty, "viewerPermission": r.get("permission", "ADMIN")}))
 elif a[:2] == ["repo", "create"]:
     fail_once(s, "create")
     name, vis = a[2], ("public" if "--public" in a else "private")

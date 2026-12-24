@@ -7,8 +7,9 @@ What it does with the owner's own `gh` (their sign-in, their configuration), nev
 - gives the command the owner types in a terminal he sees to sign in or out (`gh auth login --web`): the engine never
   types it and never runs it. gh may offer to make and upload an SSH key of the account: that question is the owner's
   own, answered in that terminal;
-- says when the engine's user has an SSH key of its own (a file `id_*` in its `.ssh`: its name only, never read), so a
-  console can say it plainly;
+- says when the engine's user has an SSH key of its own (a file `id_*` in its `.ssh`: its name only, never read), and
+  for each whether that user may open its private half (Loop 009, the lab's M25: a name and a yes or no, nothing read),
+  so a console can say it plainly;
 - adds a connected repository's deploy key (its public key only), then reads back from GitHub's API that it is there
   and whether it may push;
 - says whether a repository exists, creates one (private unless public is asked), reads GitHub's published SSH host keys.
@@ -44,6 +45,20 @@ ACCOUNT_KEY_NOTE = (
     "one at sign-in), every session run as this user can reach every repository of the account with it, beside the "
     "repositories' own deploy keys."
 )
+SHUT_KEY_NOTE = (
+    "the engine's user holds the name of an SSH key ({names}) but cannot open its private half: sessions run as this "
+    "user cannot use it."
+)
+
+
+def key_halves(home: str) -> list[dict]:
+    """Each key of the user by name, with whether that user may open its private half (permissions only, nothing read;
+    None when there is no private half, only a .pub)."""
+    out = []
+    for name in account_keys(home):
+        path = os.path.join(home, ".ssh", name.rsplit("/", 1)[-1])
+        out.append({"name": name, "private_half": os.access(path, os.R_OK) if os.path.lexists(path) else None})
+    return out
 
 
 def account_keys(home: str) -> list[str]:
@@ -114,8 +129,15 @@ class GitHub:
     def status(self, fresh: bool = False) -> dict:
         """gh's state, kept a minute (gh asks GitHub), with the user's own SSH keys read each time. Never a token."""
         st = dict(self._gh_state(fresh))
-        st["account_keys"] = account_keys(self.home or os.path.expanduser("~"))
-        st["account_key_note"] = ACCOUNT_KEY_NOTE.format(names=", ".join(st["account_keys"])) if st["account_keys"] else ""
+        halves = key_halves(self.home or os.path.expanduser("~"))
+        st["account_keys"] = [k["name"] for k in halves]
+        st["account_key_halves"] = halves
+        usable = [k["name"] for k in halves if k["private_half"]]
+        shut = [k["name"] for k in halves if not k["private_half"]]
+        st["account_key_note"] = " ".join(
+            ([ACCOUNT_KEY_NOTE.format(names=", ".join(usable))] if usable else [])
+            + ([SHUT_KEY_NOTE.format(names=", ".join(shut))] if shut else [])
+        )
         return st
 
     def _gh_state(self, fresh: bool) -> dict:
@@ -189,8 +211,9 @@ class GitHub:
 
     # ---------------------------------------------------------------- what provisioning reads first
     def repo_info(self, owner_repo: str) -> dict:
-        """Whether it exists (True, False, or None when gh could not say), its visibility, whether it is empty."""
-        rc, out = self._run("repo", "view", owner_repo, "--json", "visibility,isEmpty", timeout=60)
+        """Whether it exists (True, False, or None when gh could not say), its visibility, whether it is empty, and what
+        the signed-in account may do there (admin, maintain, write, triage, read)."""
+        rc, out = self._run("repo", "view", owner_repo, "--json", "visibility,isEmpty,viewerPermission", timeout=60)
         if rc == 0:
             try:
                 d = json.loads(out)
@@ -198,6 +221,7 @@ class GitHub:
                     "exists": True,
                     "visibility": str(d.get("visibility", "")).lower(),
                     "empty": bool(d.get("isEmpty")),
+                    "permission": str(d.get("viewerPermission") or "").lower(),
                     "error": "",
                 }
             except ValueError:

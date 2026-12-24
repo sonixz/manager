@@ -141,6 +141,15 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(200, masked(sessions.client_list_repos(client), known))
                     if len(parts) == 2 and method == "GET":
                         return self._reply(200, masked(sessions.client_repo_status(client, unquote(parts[1])), known))
+                    if parts in (["repos", "connect"], ["repos", "connect", "plan"]) and method == "POST":   # Loop 009
+                        if not drive:
+                            return self._reply(403, {"error": "this client may only read (level read)"})
+                        b = self._body()
+                        if parts[-1] == "plan":
+                            return self._reply(200, masked(sessions.provisioner.plan_connect(client, b), known))
+                        out = sessions.provisioner.connect(client, b)
+                        code = 201 if out.get("state") == "done" else (409 if out.get("state") == "refused" else 200)
+                        return self._reply(code, masked(out, known))
                     if parts in (["repos"], ["repos", "plan"]) and method == "POST":
                         if not drive:
                             return self._reply(403, {"error": "this client may only read (level read)"})

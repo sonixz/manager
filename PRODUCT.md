@@ -113,6 +113,9 @@ of Loops 001 and 002 does; anything else is marked as an assumption.
   in under a second against the stand-ins (docs/run-loop-006.md).
 - A client allowed to provision makes a repository in one call, eight steps recorded; after a refused step, one more
   call finishes it, and the repository is made once (tests, the run).
+- Loop 009: where the owner's policy allows it, a client connects one of his existing repositories in one call, seven
+  steps recorded; with the policy line off (the default) nothing is made and the refusal names `connect` (tests, the
+  run in docs/run-loop-009.md).
 - No private key and no GitHub token in any answer, record or log (tests search them; the run's outputs too).
 - A session gets a repository's key only in that repository's folder, and a client's session only for a repository
   ticked for it (tests).

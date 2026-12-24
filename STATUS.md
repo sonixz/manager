@@ -1,11 +1,11 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 008, 2026-12-23. The owner accepted Loops 004 to 008 on 2026-12-23, in this repository's
-session, and had the branch pushed (not main, no tag).
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 009, 2026-12-24 (not accepted yet, not pushed). The owner accepted
+Loops 004 to 008 on 2026-12-23, in this repository's session, and had the branch pushed (not main, no tag).
 
 ## In one line
 
-Version 0.8.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.9.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -27,9 +27,32 @@ Since Loop 008 (0.8.0), a session can be given secrets by name: the values come 
 (`MANAGER_SECRETS_COMMAND`), are asked before anything is made, and reach the program through a launcher and a
 single-use ticket, in no file; a journal without values; a client only names its profile holds.
 
+Since Loop 009 (0.9.0), a client the owner allowed connects one of his repositories that exists (`plan_connect_repo`,
+`connect_repo`), the steps of a creation without `create`, behind the policy line `connect` (off by default, listed,
+or any); `GET /github` says for each key of the engine's user whether its private half can be opened (M25).
+
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 009
+
+The hosted lab's M23 and M25, relayed on 2026-12-24. The run is [docs/run-loop-009.md](docs/run-loop-009.md); the
+tests are in `tests/python/test_repos.py`, with stand-ins for `gh`, `ssh` and the key program.
+
+| What | How it was verified |
+|---|---|
+| With `connect` off (the default) the plan names `connect: off` and the call makes nothing: no key, no folder, no record | `test_repos.py`, the run |
+| With it on, an existing repository is connected in seven recorded steps, cloned on its branch in the owner's root, its key added read only, ticked for the client, which starts a session there; no repository is made on GitHub | `test_repos.py`, the run |
+| A step that failed is said with what to do (`call connect_repo again`) and the same call finishes it; one key on GitHub | `test_repos.py`, the run |
+| Refused before anything is made, each naming the setting or what to do: not in `connect_repos`, does not exist, the sign-in not an admin, connected by the owner, a folder not empty, a key that may push against the policy, a bad name, no right in the profile, level read | `test_repos.py`, the run (three of them) |
+| The policy line is checked (off, listed, any; `owner/name`, an address read as one) | `test_repos.py` |
+| A store made before this loop gains the column `kind`; its records are creations | `test_repos.py` |
+| `account_key_halves`: true, false when the private half is set aside (mode 000), null with only a `.pub`; the note follows; no content in the answer | `test_repos.py`, the run |
+
+Tests: 222, offline (6 new; 2 changed: the client's tool list, 14 at level drive). Full runs on Python 3.12.3, after
+the last change to the code: without the panel's library 222 run, all passed, 30 skipped; with it (Textual 8.2.8)
+222 run, all passed, 7 skipped. Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 008
 

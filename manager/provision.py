@@ -15,6 +15,12 @@ named, its own key added as its deploy key, the clone checked, the repository ti
 - GitHub's SSH host keys come from GitHub's API (gh, over HTTPS): they are added to the engine's known_hosts before
   the first SSH contact, and a host key that differs stops the provisioning: the host key check is never bypassed.
 - An empty repository has no branch: the clone is checked as « empty, its first push makes the branch ».
+
+Loop 009 (the hosted lab's M23): a client may also connect a GitHub repository that exists, with the same recorded steps
+without « create » (plan_connect, connect). The policy line « connect » says it: off (the default), listed (only the
+owner/name in « connect_repos ») or any (any repository the owner's sign-in reaches). The sign-in must be an admin of
+the repository (adding a deploy key needs it): read in the plan, before anything is made. A repository the engine has
+connected already is refused: ticking it for a client stays the owner's act.
 """
 
 from __future__ import annotations
@@ -32,7 +38,10 @@ from contextlib import closing
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 ACCOUNT = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 STEPS = ("create", "folder", "connect", "host_key", "deploy_key", "clone", "check", "give")
-DEFAULT_POLICY: dict = {"roots": [], "public": False, "write": False, "accounts": []}
+STEPS_BY_KIND = {"create": STEPS, "connect": STEPS[1:]}
+CONNECT_MODES = ("off", "listed", "any")
+OWNER_REPO = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
+DEFAULT_POLICY: dict = {"roots": [], "public": False, "write": False, "accounts": [], "connect": "off", "connect_repos": []}
 POLICY_KEY = "provision_policy"
 
 SCHEMA = """
@@ -48,9 +57,21 @@ CREATE TABLE IF NOT EXISTS provisions (
     steps TEXT NOT NULL DEFAULT '{}',
     state TEXT NOT NULL DEFAULT 'planned',
     created REAL NOT NULL,
-    updated REAL NOT NULL
+    updated REAL NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'create'
 );
 """
+
+
+def repo_of(what: str) -> str:
+    """owner/name of a GitHub repository given as owner/name, its SSH address or its web address; ValueError else."""
+    s = str(what or "").strip()
+    m = (re.match(r"^(?:ssh://)?git@github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", s)
+         or re.match(r"^https?://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$", s))
+    full = m.group(1) if m else s.removesuffix(".git")
+    if not OWNER_REPO.match(full) or full.split("/")[1] in (".", ".."):
+        raise ValueError("a GitHub repository as owner/name, git@github.com:owner/name.git or https://github.com/owner/name")
+    return full
 
 
 def _clean_text(t: str, n: int) -> str:
@@ -63,6 +84,9 @@ class Provisioner:
         self._lock = threading.Lock()
         with closing(self._db()) as db, db:
             db.executescript(SCHEMA)
+            cols = {r[1] for r in db.execute("PRAGMA table_info(provisions)")}
+            if "kind" not in cols:   # a store made before Loop 009: every record there is a creation
+                db.execute("ALTER TABLE provisions ADD COLUMN kind TEXT NOT NULL DEFAULT 'create'")
 
     def _db(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.s.store.path, timeout=5)
@@ -80,7 +104,7 @@ class Provisioner:
     def set_policy(self, p: dict) -> dict:
         """The owner's only: roots that exist, are folders and are not links, outside the engine's data folder."""
         if not isinstance(p, dict) or any(k not in DEFAULT_POLICY for k in p):
-            raise ValueError("policy: roots, public, write, accounts")
+            raise ValueError("policy: roots, public, write, accounts, connect, connect_repos")
         out = {**self.policy(), **p}
         home = os.path.realpath(self.s.home)
         roots = []
@@ -101,6 +125,17 @@ class Provisioner:
                 raise ValueError(f"policy {k}: true or false")
         if not isinstance(out["accounts"], list) or not all(isinstance(a, str) and ACCOUNT.match(a) for a in out["accounts"]):
             raise ValueError("policy accounts: GitHub account names")
+        if out["connect"] not in CONNECT_MODES:
+            raise ValueError("policy connect: off, listed or any")
+        if not isinstance(out["connect_repos"], list):
+            raise ValueError("policy connect_repos: a list of owner/name")
+        listed = []
+        for r in out["connect_repos"]:
+            try:
+                listed.append(repo_of(r))
+            except ValueError:
+                raise ValueError(f"policy connect_repos: {r} is not owner/name") from None
+        out["connect_repos"] = list(dict.fromkeys(listed))
         self.s.store.set_setting(POLICY_KEY, json.dumps(out))
         return out
 
@@ -120,6 +155,8 @@ class Provisioner:
             "public_allowed": p["public"],
             "write_keys": p["write"],
             "accounts": p["accounts"],
+            "connect": p["connect"] if allowed and p["roots"] else "off",
+            "connect_repos": p["connect_repos"] if p["connect"] == "listed" and allowed else [],
             "note": note,
         }
 
@@ -282,6 +319,43 @@ class Provisioner:
             check("record", False, "another client provisions this repository", "choose another name")
             rec = None
         target = os.path.join(root, name) if root and name_ok else ""
+        self._check_folder(check, pol, root, name, target, rec)
+        if owner_repo and gh["logged_in"]:
+            info = self.s.github.repo_info(owner_repo)
+            mine = bool(rec and rec["steps"].get("create", {}).get("state") == "done")
+            if info["exists"] is None:
+                check("github", False, "GitHub could not be asked: " + info["error"], "try again")
+            elif info["exists"] and not mine and not (rec and info.get("empty")):
+                check(
+                    "github",
+                    False,
+                    f"{owner_repo} exists on GitHub already: it is never taken over",
+                    "choose another name, or connect it (connect_repo) where the owner's policy allows it",
+                )
+            elif (
+                info["exists"] and info.get("visibility") and info["visibility"] != (rec or {}).get("visibility", x["visibility"])
+            ):
+                check(
+                    "github", False, f"{owner_repo} is {info['visibility']}: a visibility is never changed", "the owner decides"
+                )
+            else:
+                check("github", True, f"{owner_repo} " + ("made by this provisioning" if info["exists"] else "is free"))
+        self._check_tail(check, owner_repo, rec, gh)
+        steps = {k: (rec["steps"].get(k) if rec else None) or {"state": "to do"} for k in STEPS}
+        return {
+            "ready": all(c["ok"] for c in checks),
+            "owner_repo": owner_repo,
+            "url": f"git@github.com:{owner_repo}.git" if owner_repo else "",
+            "folder": (os.path.basename(root) + "/" + name) if target else "",
+            "visibility": x["visibility"],
+            "write": x["write"],
+            "checks": checks,
+            "steps": steps,
+            "provision": rec["id"] if rec else "",
+            "resumes": bool(rec),
+        }
+
+    def _check_folder(self, check, pol, root, name, target, rec) -> None:
         if target and root in pol["roots"]:
             if not os.path.isdir(root) or os.path.realpath(root) != root:
                 check(
@@ -309,26 +383,9 @@ class Provisioner:
                     True,
                     os.path.basename(root) + "/" + name + (" (made, empty)" if os.path.isdir(target) else " (to make)"),
                 )
-        if owner_repo and gh["logged_in"]:
-            info = self.s.github.repo_info(owner_repo)
-            mine = bool(rec and rec["steps"].get("create", {}).get("state") == "done")
-            if info["exists"] is None:
-                check("github", False, "GitHub could not be asked: " + info["error"], "try again")
-            elif info["exists"] and not mine and not (rec and info.get("empty")):
-                check(
-                    "github",
-                    False,
-                    f"{owner_repo} exists on GitHub already: it is never taken over",
-                    "choose another name, or the owner connects it himself (POST /repos)",
-                )
-            elif (
-                info["exists"] and info.get("visibility") and info["visibility"] != (rec or {}).get("visibility", x["visibility"])
-            ):
-                check(
-                    "github", False, f"{owner_repo} is {info['visibility']}: a visibility is never changed", "the owner decides"
-                )
-            else:
-                check("github", True, f"{owner_repo} " + ("made by this provisioning" if info["exists"] else "is free"))
+
+    def _check_tail(self, check, owner_repo, rec, gh) -> None:
+        """The connection in the engine and GitHub's host key: the same for a creation and a connection."""
         url = f"git@github.com:{owner_repo}.git" if owner_repo else ""
         if url:
             have = self.s.repos.find(url)
@@ -349,19 +406,141 @@ class Provisioner:
                 detail,
                 "the owner checks the host key" if hk == "mismatch" else "try again",
             )
-        steps = {k: (rec["steps"].get(k) if rec else None) or {"state": "to do"} for k in STEPS}
+
+    # ---------------------------------------------------------------- an existing repository (Loop 009)
+    def plan_connect(self, client: dict, a: dict) -> dict:
+        """Every check and every step of connecting an existing repository, nothing changed (gh reads only)."""
+        pl = self._plan_connect(client, a)
+        return {k: v for k, v in pl.items() if not k.startswith("_")}
+
+    def _plan_connect(self, client: dict, a: dict) -> dict:
+        pol = self.policy()
+        checks: list[dict] = []
+
+        def check(what, ok, detail="", action=""):
+            checks.append({"check": what, "ok": bool(ok), "detail": detail, **({"action": action} if action and not ok else {})})
+            return bool(ok)
+
+        cap = self.capability(client)
+        check(
+            "permission",
+            cap["permission"],
+            "this client may bring repositories in" if cap["permission"] else "this client may not provision repositories",
+            "the owner sets provision: true in its profile (level drive)",
+        )
+        try:
+            owner_repo = repo_of(a.get("repo", ""))
+            check("repo", True, owner_repo)
+        except ValueError as e:
+            owner_repo = ""
+            check("repo", False, str(e), "give the repository as owner/name")
+        mode = pol["connect"]
+        if mode == "off":
+            check("connect", False, "connecting a repository is off in the owner's provisioning policy (connect: off)",
+                  "the owner sets connect to listed or any in the provisioning policy")
+        elif mode == "listed" and owner_repo and owner_repo.lower() not in [r.lower() for r in pol["connect_repos"]]:
+            check("connect", False, f"{owner_repo} is not among the repositories the owner listed (connect_repos)",
+                  "the owner adds it to connect_repos in the provisioning policy")
+        else:
+            check("connect", True, "the owner's policy lets this client connect "
+                  + ("the repositories he listed" if mode == "listed" else "any repository his sign-in reaches"))
+        write = pol["write"] if a.get("write") is None else bool(a["write"])
+        root = str(a.get("root") or "")
+        by_name = {os.path.basename(r): r for r in pol["roots"]}
+        root = by_name.get(root, root) if root else (pol["roots"][0] if pol["roots"] else "")
+        check(
+            "root",
+            root and root in pol["roots"],
+            f"in {os.path.basename(root)}"
+            if root in pol["roots"]
+            else ("no root is named by the owner" if not pol["roots"] else "this folder is not one of the owner's roots"),
+            "the owner names root folders in the provisioning policy"
+            if not pol["roots"]
+            else "use one of: " + ", ".join(os.path.basename(r) for r in pol["roots"]),
+        )
+        rec = self.record(owner_repo) if owner_repo else None
+        if rec and rec["client_id"] != client["id"]:
+            check("record", False, "another client brought this repository in", "the owner ticks it for this client")
+            rec = None
+        elif rec and rec.get("kind") != "connect":
+            check("record", False, "this client made it with create_repo", "call create_repo again, or repo_status")
+            rec = None
+        name = str(a.get("name") or (owner_repo.split("/")[1] if owner_repo else "")).strip()
+        if rec:   # taken up again: its folder is the one recorded
+            name, root = rec["name"], os.path.dirname(rec["local_path"])
+        name_ok = check(
+            "name",
+            NAME.match(name) and not name.lower().endswith(".git"),
+            f"its folder « {name} »" if NAME.match(name or "") else "a folder name of letters, digits, dots, dashes or underscores",
+            "give another folder name (name)",
+        )
+        check(
+            "write",
+            not write or pol["write"],
+            "its deploy key may push" if write else "its deploy key reads only",
+            "ask write: false (the owner's policy gives read-only keys: write)",
+        )
+        gh = self.s.github.status(fresh=True)
+        check(
+            "gh",
+            gh["installed"] and gh["logged_in"] and gh["can_add_keys"],
+            f"gh {gh.get('version', '')} signed in as {gh.get('account', '')}"
+            if gh["logged_in"]
+            else ("gh is not installed" if not gh["installed"] else "gh is not signed in, or its token cannot add keys"),
+            "the owner signs gh in, in a terminal he sees (GET /github gives the command)",
+        )
+        account = gh.get("account", "")
+        check(
+            "account",
+            account and (not pol["accounts"] or account in pol["accounts"]),
+            f"signed in as {account}" if account else "no GitHub account",
+            "the owner adds this account to the policy (accounts), or signs gh in to another",
+        )
+        target = os.path.join(root, name) if root and name_ok else ""
+        self._check_folder(check, pol, root, name, target, rec)
+        visibility = (rec or {}).get("visibility", "")
+        if owner_repo and gh["logged_in"]:
+            info = self.s.github.repo_info(owner_repo)
+            if info["exists"] is None:
+                check("github", False, "GitHub could not be asked: " + info["error"], "try again")
+            elif not info["exists"]:
+                check("github", False, f"{owner_repo} does not exist on GitHub, or the owner's sign-in cannot see it",
+                      "check the name, or make it (create_repo)")
+            elif info.get("permission") and info["permission"] != "admin":
+                check("github", False, f"the owner's sign-in is not an admin of {owner_repo} ({info['permission']}): "
+                      "a deploy key cannot be added", "the owner connects it himself, or gives admin to the account")
+            else:
+                visibility = info.get("visibility") or visibility
+                check("github", True, f"{owner_repo} exists ({visibility or 'visibility unknown'}); it is never changed")
+        self._check_tail(check, owner_repo, rec, gh)
+        steps = {k: (rec["steps"].get(k) if rec else None) or {"state": "to do"} for k in STEPS_BY_KIND["connect"]}
         return {
             "ready": all(c["ok"] for c in checks),
             "owner_repo": owner_repo,
-            "url": url,
+            "url": f"git@github.com:{owner_repo}.git" if owner_repo else "",
             "folder": (os.path.basename(root) + "/" + name) if target else "",
-            "visibility": x["visibility"],
-            "write": x["write"],
+            "visibility": visibility,
+            "write": write,
             "checks": checks,
             "steps": steps,
             "provision": rec["id"] if rec else "",
             "resumes": bool(rec),
+            "_root": root,
+            "_name": name,
         }
+
+    def connect(self, client: dict, a: dict) -> dict:
+        with self._lock:
+            pl = self._plan_connect(client, a)
+            root, name = pl.pop("_root"), pl.pop("_name")
+            if not pl["ready"]:
+                return {**pl, "state": "refused", "error": "not connected: "
+                        + "; ".join(f"{c['check']}: {c['detail']}" for c in pl["checks"] if not c["ok"])}
+            rec = self.record(pl["owner_repo"])
+            if not rec:
+                rec = self._insert(client, pl["owner_repo"], name, pl["visibility"], pl["write"],
+                                   os.path.join(root, name), "connect")
+            return self._run_steps(rec, {"description": ""}, client)
 
     # ---------------------------------------------------------------- doing it
     def provision(self, client: dict, a: dict) -> dict:
@@ -379,28 +558,28 @@ class Provisioner:
         x = self._args(a)
         rec = self.record(pl["owner_repo"])
         if not rec:
-            pid = secrets.token_hex(4)
-            now = time.time()
-            with closing(self._db()) as db, db:
-                db.execute(
-                    "INSERT INTO provisions (id, client_id, owner_repo, name, visibility, write, local_path, created, "
-                    "updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        pid,
-                        client["id"],
-                        pl["owner_repo"],
-                        x["name"],
-                        x["visibility"],
-                        int(x["write"]),
-                        os.path.join(x["root"], x["name"]),
-                        now,
-                        now,
-                    ),
-                )
-            rec = self.get(pid)
-        steps = {k: rec["steps"].get(k) or {"state": "to do"} for k in STEPS}
+            rec = self._insert(client, pl["owner_repo"], x["name"], x["visibility"], x["write"],
+                               os.path.join(x["root"], x["name"]), "create")
+        return self._run_steps(rec, x, client)
+
+    def _insert(self, client: dict, owner_repo: str, name: str, visibility: str, write: bool, path: str, kind: str) -> dict:
+        pid = secrets.token_hex(4)
+        now = time.time()
+        with closing(self._db()) as db, db:
+            db.execute(
+                "INSERT INTO provisions (id, client_id, owner_repo, name, visibility, write, local_path, created, "
+                "updated, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (pid, client["id"], owner_repo, name, visibility, int(write), path, now, now, kind),
+            )
+        return self.get(pid)
+
+    def _run_steps(self, rec: dict, x: dict, client: dict) -> dict:
+        """The steps of its kind not done yet, each recorded; a failed one is said and the next call starts from it."""
+        order = STEPS_BY_KIND.get(rec.get("kind") or "create", STEPS)
+        again = "connect_repo" if rec.get("kind") == "connect" else "create_repo"
+        steps = {k: rec["steps"].get(k) or {"state": "to do"} for k in order}
         self._save(rec["id"], state="running", steps=steps)
-        for step in STEPS:
+        for step in order:
             if steps[step].get("state") == "done":
                 continue
             try:
@@ -410,7 +589,7 @@ class Provisioner:
                     "state": "failed",
                     "at": time.time(),
                     "detail": str(e)[:300],
-                    "action": "call create_repo again with the same name once this is fixed",
+                    "action": f"call {again} again with the same arguments once this is fixed",
                 }
                 self._save(rec["id"], state="partial", steps=steps)
                 return {**self.view(self.get(rec["id"])), "error": f"stopped at « {step} »: {str(e)[:300]}"}
@@ -422,6 +601,8 @@ class Provisioner:
     def view(self, rec: dict) -> dict:
         """A provisioning as a client may read it: its folder by its root's name, never a full path."""
         out = {k: rec[k] for k in ("id", "owner_repo", "name", "visibility", "write", "repo_id", "state", "steps")}
+        out["kind"] = rec.get("kind") or "create"
+        out["client"] = rec["client_id"]   # who brought it in (its id); « steps » say what was done and when
         out["provision"] = out.pop("id")
         lp = rec["local_path"]
         out["folder"] = os.path.basename(os.path.dirname(lp)) + "/" + os.path.basename(lp)

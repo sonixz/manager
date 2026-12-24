@@ -141,7 +141,7 @@ flowchart TB
 | `memory_relay.py` | the memory's MCP server as a session sees it: stdio, each message posted to the archivist's `/mcp` with the session's token, read from its file at each message | nothing |
 | `repos.py` | Loop 006 (carried from the source at `a268bea`): a repository by its SSH address, a key of its own made by `ssh-keygen` (ed25519), the check (`git ls-remote` with that key only), rotate, disconnect, clone, its folder's state and branches from the disk, the repository a folder belongs to | table `repos`; `keys/<id>/` (0600, folder 0700); `keys/known_hosts` |
 | `gh.py` | Loop 006: the owner's `gh` (`MANAGER_GH`), run without a shell or `GH_TOKEN`: its state from `gh auth status` without the token line, the sign-in command for the owner, a deploy key added and read back, whether a repository exists, a new repository, GitHub's published host keys | nothing (gh keeps its own sign-in) |
-| `provision.py` | Loop 006: the owner's policy (roots, public, write, accounts); a client's plan (every check, nothing done) and its provisioning in eight recorded steps, taken up again from the one that failed | table `provisions`; the policy in `settings` |
+| `provision.py` | Loop 006: the owner's policy (roots, public, write, accounts); a client's plan (every check, nothing done) and its provisioning in eight recorded steps, taken up again from the one that failed. Loop 009: the policy line `connect` (off, listed with `connect_repos`, any) and a client's connection of an existing repository, the same steps without `create`; each record has its `kind` | table `provisions` (column `kind` added to an older store); the policy in `settings` |
 | `review.py`, `usage.py`, `host.py`, `host_history.py` | diffs and review comments; tokens from the agents' own logs; memory and processor from `/proc` | `data/host_history.sqlite3` |
 | `engine.py` | the engine as a process: the record it writes when it listens, telling it is this data folder's engine (pid alive with the same start mark, `/health` with the same instance id), a start in the background for the panel, a stop by that pid | `runtime/engine.json`, `runtime/engine.log` (both 0600) |
 | `client.py` | a client of the API in the standard library: 127.0.0.1 only, the token held and never printed, errors by kind (down, timeout, refused, http) | nothing |
@@ -373,6 +373,11 @@ is recorded before the next, so a failure leaves a record that the same call tak
 the keyboard, and nothing is made twice or taken over. What is left out: the refusals before any step (a repository
 that exists, a folder that is not empty, public or writing not allowed by the policy) and `start_session` with
 `"repo"` afterwards (the session's git uses the new key).
+
+Since Loop 009 the same flow serves `connect_repo` for a repository that exists: `POST /client/repos/connect` (and
+`/plan`), no `repo create`, the plan reading in addition the owner's line `connect` and whether his sign-in is an
+admin of the repository (`gh repo view --json viewerPermission`); then the seven steps from `folder`, recorded and
+taken up again the same way. The diagram is unchanged but for its first steps.
 
 ## Constraints and trade-offs
 

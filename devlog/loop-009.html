@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 009 · A caller connects a repository that exists · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 009 · 2026-12-24 · not accepted by the owner yet</p>
+<h1>A caller connects a repository that exists</h1>
+
+<h2>The owner's words</h2>
+<p>Relayed on 2026-12-24 by the hosted lab's session, in substance: the assistant must be able to create a public
+repository, change tags, generate an SSH key, all of it, through the git command-line tool; and before that, managing
+the repositories and the sessions is the next thing. His frame for this engine: it has only its MCP endpoints.</p>
+<p>The lab's findings this loop answers: <strong>M23</strong>, a caller could make a new repository but not bring in
+one that exists; <strong>M25</strong>, the note on a key of the account said every session could use it, while on his
+machine its private half had been set aside.</p>
+
+<h2>What changed</h2>
+<ul>
+<li><strong>Two tools for a caller</strong>: <code>plan_connect_repo</code> says every check and changes nothing;
+<code>connect_repo</code> runs the steps of a creation without « create »: folder, connect, host key, deploy key, clone,
+check, give. A failed step is recorded; the same call goes on from it.</li>
+<li><strong>A line of the owner's policy of its own</strong>, <code>connect</code>: <code>off</code> by default,
+<code>listed</code> (only the <code>owner/name</code> in <code>connect_repos</code>), or <code>any</code> (any
+repository his sign-in reaches). A refusal names the setting.</li>
+<li><strong>Read before anything is made</strong>: the repository exists, and the owner's sign-in is an admin of it
+(a deploy key needs it). A repository the owner connected himself is refused: ticking it for a caller stays his.</li>
+<li>The owner's <code>GET /provisions</code> gives each record's <code>kind</code> and the <code>client</code> that
+brought it in. An older store gains the column; its records are creations.</li>
+<li><strong>M25</strong>: <code>GET /github</code> gives <code>account_key_halves</code>, each key's name and whether the
+engine's user may open its private half (permissions only, nothing read), and the note says only what is true.</li>
+<li>Version 0.9.0.</li>
+</ul>
+
+<h2>Seen on a running engine</h2>
+<p>Through the caller's own MCP process (the full transcript is <code>docs/run-loop-009.md</code>):</p>
+<pre><code>plan_connect_repo {"repo": "owner1/shop"}            # connect: off
+→ connect: connecting a repository is off in the owner's provisioning policy (connect: off)
+POST /provision/policy {"connect": "listed", "connect_repos": ["owner1/shop", "owner1/theirs"]}
+plan_connect_repo {"repo": "git@github.com:owner1/other.git"}
+→ connect: owner1/other is not among the repositories the owner listed (connect_repos)
+plan_connect_repo {"repo": "owner1/theirs"}
+→ github: the owner's sign-in is not an admin of owner1/theirs (write): a deploy key cannot be added
+connect_repo {"repo": "owner1/shop"}                 # GitHub (the stand-in) refuses once
+→ partial, stopped at « deploy_key »
+connect_repo {"repo": "owner1/shop"}                 # the same call
+→ done: folder, connect, host_key, deploy_key (read only), clone (on main), check, give
+start_session {"name": "read the shop", "repo": "shop"}  → running</code></pre>
+<p>On GitHub (the stand-in): one read-only deploy key on <code>owner1/shop</code>, nothing on the other, no repository
+made. With a key's private half set aside (mode 000), the note says sessions cannot use it.</p>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>Run</th><th class="num">Tests</th><th>Result</th></tr>
+<tr><td>Full suite, without the panel's library (Python 3.12.3)</td><td class="num">222</td><td>all passed, 30 skipped</td></tr>
+<tr><td>Full suite, with it (Textual 8.2.8)</td><td class="num">222</td><td>all passed, 7 skipped</td></tr>
+</table></div>
+<p>Six tests are new: connect off by default; a connection in recorded steps; one stopped and taken up again; every
+refusal before anything is made (not listed, does not exist, not an admin, connected by the owner, a folder not empty,
+a key that may push, a bad name, no right, level read); an older store; the key's private half (M25).</p>
+
+<h2>The owner's to decide</h2>
+<ul>
+<li>Whether a caller may connect any repository his sign-in reaches, or only those he lists. Built: <code>off</code>,
+with <code>listed</code> and <code>any</code> for him to choose.</li>
+<li>For the next loop (M24), named now: whether a caller may merge into a repository's default branch or only open a
+pull request; whether it may tag and publish a release.</li>
+</ul>
+
+<h2>What is left</h2>
+<ul>
+<li>M24, the next loop: read a session's branch (summary and diff, masked), then merge or a pull request, push, tag,
+each behind the session's git rights and a policy line, off by default, recorded.</li>
+<li>The owner's acceptance of this loop; pushing the branch is his word in this session.</li>
+</ul>
+</main>
+</body>
+</html>
