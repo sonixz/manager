@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-015",
+  "summary": "manAIger 0.15.0 on a branch, not published. An OpenCode session has the person's AGENTS.md; the tools' sign-in files are refused to agents' file tools; Antigravity CLI, really started once with no network and no key, is not compatible yet.",
+  "delivered": [
+    "The person's note linked in each OpenCode session's folder; OPENCODE_CONFIG_DIR as the person's folder.",
+    "The sign-in files of Claude Code, Codex and OpenCode among the refused paths.",
+    "A trial of the real Antigravity CLI, and a verdict."
+  ],
+  "changedFiles": [
+    "BACKLOG.md",
+    "README.md",
+    "STATUS.md",
+    "devlog/index.html",
+    "devlog/loop-015.html",
+    "docs/run-loop-015.md",
+    "loops/015-mission.md",
+    "loops/015-report.json",
+    "manager/__init__.py",
+    "manager/opencode.py",
+    "manager/sessions.py",
+    "manager/tools.py",
+    "pyproject.toml",
+    "tests/python/test_opencode.py"
+  ],
+  "decisions": [
+    "Proposed: Antigravity CLI is not a tool of the engine yet."
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest, all 268 tests in isolated groups (no network, empty environment), without Textual and with it",
+      "result": "passed",
+      "notes": "30 skipped without, 7 with."
+    },
+    {
+      "command": "the real OpenCode 2.6.7 started by the engine with these rules, loopback only, no key, nothing typed",
+      "result": "passed",
+      "notes": "Its first screen, and the engine told it is ready."
+    },
+    {
+      "command": "the real Antigravity CLI 1.6.4, loopback only, no key, no session bus, nothing typed but the keys that quit",
+      "result": "passed",
+      "notes": "Its sign-in screen; the home's MCP server started and hooks file loaded; the project's not; a key asked by its name with the gemini provider."
+    },
+    {
+      "command": "uvx ruff check manager tests; uvx mypy manager; python3 -I tools/check_public.py",
+      "result": "passed",
+      "notes": "clean"
+    },
+    {
+      "command": "A turn with a real tool that shows the note is read",
+      "result": "not_run",
+      "notes": "It needs a sign-in or a key: the owner's."
+    }
+  ],
+  "remainingWork": [
+    "A first real turn of each tool.",
+    "Antigravity CLI, on the owner's word."
+  ],
+  "blockers": [],
+  "nextSteps": [
+    "The hosted lab's side."
+  ],
+  "reportedAt": "2026-12-28T17:56:35Z"
+}

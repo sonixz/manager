@@ -323,7 +323,8 @@ For OpenCode: the same as Gemini CLI, by policies of that launch. It also sees t
 ## OpenCode
 
 Each session has a configuration folder and a server of its own (`sessions/<id>/opencode`); its conversations and its sign-in stay
-where yours are. Your own `opencode.json` is read below the engine's settings, for your providers and models.
+where yours are. Your own `opencode.json` is read below the engine's settings, for your providers and models, and your
+`AGENTS.md` too. If your folder is not `~/.config/opencode`, start the engine with `OPENCODE_CONFIG_DIR`.
 
 - **A repository's own OpenCode settings and plugins** are loaded only in a folder the engine made (`MANAGER_TOOL_TRUST`): the tool
   never asks whether to trust a folder, and a plugin is a program. Even there they lift no refusal and do not change the level.

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 015 · Notes and sign-ins · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 015 · 2026-12-28 · proposed, waiting for the owner</p>
+<h1>OpenCode reads your note, and no agent opens a sign-in</h1>
+
+<h2>Two gaps</h2>
+<ul>
+<li>What you tell every OpenCode session, in your <code>AGENTS.md</code>, was not read: a session has a settings folder of its own. The note
+is now linked there.</li>
+<li>An agent of one tool could open the file where another keeps its sign-in. Those files are now refused to the file tools of Claude
+Code, Gemini CLI and OpenCode. A shell command is not held by that rule, and Codex takes none.</li>
+</ul>
+
+<h2>Antigravity CLI: not yet</h2>
+<p>The real program was started once, with no network, no key and no session bus in reach. It asks for a Google account, which needs a
+keyring. Told to use a Gemini key, it asks for the key by its name and nothing else, so that way stays open. But its hooks and servers sit
+in one folder shared by all sessions, and it never says that it waits for a permission. It is in the backlog for the day it is wanted.</p>
+
+<h2>Tests</h2>
+<p>268 tests: all passed without Textual (30 skipped) and with it (7 skipped). The run is in <a href="../docs/run-loop-015.md">docs/run-loop-015.md</a>.</p>
+</main>
+</body>
+</html>

@@ -12,7 +12,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from . import gemini
+from . import gemini, opencode
 from .config import setting
 
 # What only some tools can be held to. The engine asks « can(tool, …) », never « is it Claude Code ».
@@ -181,6 +181,13 @@ def sign_in(tool: str) -> dict[str, object]:
     return {"seen": False, "how": ""}
 
 
+def sign_in_paths() -> list[str]:
+    """Every file a tool of the registry keeps its sign-in in, there or not (Loop 015): no agent has a reason to open one, its
+    own tool's included. The tools themselves are not held by these rules."""
+    out = [os.path.join(home(t.key), f) for t in REGISTRY.values() for f in t.sign_in_files]
+    return [os.path.abspath(p) for p in out + opencode.sign_in_files()]
+
+
 # ---------------------------------------------------------------------------------------------- Codex
 # Read in Codex's source at the tag of 0.169.0 (docs/run-loop-011.md says where).
 CODEX_PROFILE = "manager"
@@ -276,7 +283,7 @@ def _opencode_not_applied(level: str) -> list[str]:
         "that password and give the session orders, its own shell commands included",
         "the free hosted model OpenCode offers without a sign-in is refused, and with it an OpenCode key typed in the tool: "
         "give that one by its name (OPENCODE_API_KEY), or sign in to another provider",
-        "it runs with settings of its own: the owner's opencode.json is read below them, his OpenCode plugins and agents are not",
+        "it runs with settings of its own: the owner's opencode.json is read below them and his AGENTS.md is, his OpenCode plugins and agents are not",
     ]
     if level == "auto":
         out.append("auto is the same as edits for OpenCode: it edits alone and asks before a shell command")

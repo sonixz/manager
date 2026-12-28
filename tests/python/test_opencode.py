@@ -199,11 +199,21 @@ class OpenCodeSessionTest(unittest.TestCase):
             os.makedirs(d)
         with open(self.home + "/.config/opencode/opencode.json", "w") as f:
             f.write("{}")
+        with open(self.home + "/.config/opencode/AGENTS.md", "w") as f:
+            f.write("what I tell every session")
         with open(self.bin + "/opencode", "w") as f:
             f.write(STAND_IN)
         os.chmod(self.bin + "/opencode", 0o755)
         given = {"PATH": self.bin + ":" + os.environ["PATH"], "HOME": self.home, "TMUX_TMPDIR": self.tmp}
-        gone = ("XDG_CONFIG_HOME", "OPENCODE_API_KEY", "TMUX")
+        gone = (
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "OPENCODE_CONFIG_DIR",
+            "CLAUDE_CONFIG_DIR",
+            "CODEX_HOME",
+            "OPENCODE_API_KEY",
+            "TMUX",
+        )
         self.saved = {k: os.environ.get(k) for k in (*given, *gone)}
         os.environ.update(given)
         for k in gone:
@@ -252,6 +262,15 @@ class OpenCodeSessionTest(unittest.TestCase):
         self.assertEqual(seen["base"]["update"], "disable")
         self.assertEqual(seen["env"]["OPENCODE_CONFIG_PROJECT_DISABLE"], "1")  # the engine did not make this folder
         self.assertEqual(seen["env"]["OPENCODE_CONFIG"], self.home + "/.config/opencode/opencode.json")
+        with open(base + "/config/AGENTS.md") as f:
+            self.assertEqual(f.read(), "what I tell every session")
+        refused = [p["resource"] for p in seen["base"]["policies"]]
+        for path in (
+            ".local/share/opencode/opencode.db",
+            ".claude/.credentials.json",
+            ".codex/auth.json",
+        ):  # every tool's sign-in
+            self.assertIn(f"read:{self.home}/{path}", refused)
         self.assertIn("no sandbox", rec["not_applied"][0])
         self.assertIn("password OpenCode makes", rec["not_applied"][1])
         self.assertIn("plugins are not loaded", " ".join(rec["not_applied"]))
@@ -277,6 +296,17 @@ class OpenCodeSessionTest(unittest.TestCase):
         d = self.s.create("Open", "opencode", self.tmp + "/work")
         self.assertNotIn("OPENCODE_CONFIG_PROJECT_DISABLE", self.seen(d["id"])["env"])
         self.assertIn("a plugin is a program", self.s.describe(self.s.store.get(d["id"]))["not_applied"][-1])
+
+    def test_the_persons_folder_may_be_elsewhere(self):
+        os.makedirs(self.tmp + "/theirs")
+        with open(self.tmp + "/theirs/opencode.jsonc", "w") as f:
+            f.write("{}")
+        os.environ["OPENCODE_CONFIG_DIR"] = self.tmp + "/theirs"
+        self.addCleanup(os.environ.pop, "OPENCODE_CONFIG_DIR", None)
+        d = self.s.create("Open", "opencode", self.tmp + "/work")
+        env = self.seen(d["id"])["env"]
+        self.assertEqual(env["OPENCODE_CONFIG"], self.tmp + "/theirs/opencode.jsonc")
+        self.assertEqual(env["OPENCODE_CONFIG_DIR"], opencode.folder(self.s.home, d["id"]) + "/config")
 
     def test_a_copy_of_a_conversation_is_refused_and_leaves_nothing(self):
         d = self.s.create("Open", "opencode", self.tmp + "/work")

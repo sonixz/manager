@@ -1,12 +1,12 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 014, 2026-12-28 (Loops 011 to 014 are proposed, on a branch). The owner accepted
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 015, 2026-12-28 (Loops 011 to 015 are proposed, on a branch). The owner accepted
 Loops 004 to 008 on 2026-12-23, and Loops 009 and 010 on 2026-12-24, in this repository's session, and had the branch
 pushed each time (not main, no tag).
 
 ## In one line
 
-Version 0.14.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.15.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -52,6 +52,18 @@ repository cannot lift, no hosted model by accident.
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 015
+
+Version 0.15.0. The run is [docs/run-loop-015.md](docs/run-loop-015.md).
+
+| What | How it was verified |
+|---|---|
+| An OpenCode session has the person's `AGENTS.md`, wherever their folder is | stand-in |
+| The tools' sign-in files are among the refused paths | stand-in; the real OpenCode started with these rules, network cut |
+| Antigravity CLI is not compatible yet | the real 1.6.4 up to its first screen: no network, no key, no session bus |
+
+268 tests: all passed without Textual (30 skipped) and with it (7 skipped). Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 014
 

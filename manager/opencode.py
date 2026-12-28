@@ -176,6 +176,9 @@ def prepare(home: str, sid: str, hook: list[str], rules: list[dict[str, str]]) -
     private(os.path.join(base, "config", "opencode.json"), json.dumps(what, indent=1))
     text = PLUGIN.replace("@@HOOK@@", json.dumps(hook)).replace("@@USAGE@@", json.dumps(os.path.join(base, "usage.jsonl")))
     private(os.path.join(base, "config", "plugins", "manager.js"), text)
+    note, link = os.path.join(own_folder(), "AGENTS.md"), os.path.join(base, "config", "AGENTS.md")
+    if os.path.isfile(note) and not os.path.lexists(link):  # what the person tells every OpenCode session (Loop 015)
+        os.symlink(note, link)
 
 
 def content(servers: dict[str, dict[str, Any]], level: str, extra: list[dict[str, Any]], model: str) -> str:
@@ -189,9 +192,21 @@ def content(servers: dict[str, dict[str, Any]], level: str, extra: list[dict[str
     return json.dumps(out)
 
 
+def own_folder() -> str:
+    """The person's own OpenCode folder, where the tool itself would look."""
+    given = os.environ.get("OPENCODE_CONFIG_DIR", "").strip()
+    return given or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "opencode")
+
+
+def sign_in_files() -> list[str]:
+    """Where the tool keeps the sign-in and the conversations: one database, in its data folder."""
+    base = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "opencode")
+    return [os.path.join(base, "opencode.db"), os.path.join(base, "opencode.db-wal")]
+
+
 def own_settings() -> str:
     """The person's own settings file, for their providers and models: read below ours and a repository's."""
-    base = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "opencode")
+    base = own_folder()
     return next((p for n in ("opencode.jsonc", "opencode.json") if os.path.isfile(p := os.path.join(base, n))), "")
 
 

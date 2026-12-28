@@ -1,3 +1,3 @@
 """manAIger engine: sessions in a private tmux server, their records, a local API. Standard library only."""
 
-__version__ = "0.14.0"
+__version__ = "0.15.0"

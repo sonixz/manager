@@ -502,6 +502,7 @@ class Sessions:
                  "/" + os.path.join(os.path.abspath(self.home), "memory") + "/**"]
         if os.environ.get("GH_CONFIG_DIR"):   # Loop 006: where gh keeps its sign-in, when not ~/.config/gh
             paths.append("/" + os.path.abspath(os.environ["GH_CONFIG_DIR"]).lstrip("/") + "/**")
+        paths += ["/" + p for p in tools.sign_in_paths()]   # Loop 015: the tools' own sign-ins
         if self.memory:   # the archivist's owner token: with it an agent could make or revoke any access
             paths.append("/" + os.path.abspath(self.memory.token_file))
         return paths
