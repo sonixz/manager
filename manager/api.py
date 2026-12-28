@@ -329,7 +329,7 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, watch.series(seconds, max(1, min(points, 600))))
                 if parts == ["usage"] and method == "GET":
                     from . import usage
-                    return self._reply(200, usage.report(sessions.store.history()))
+                    return self._reply(200, usage.report(sessions.store.history(), sessions.home))
                 if parts == ["summaries"] and method == "GET":
                     from .sessions import host_path
                     cwd = os.path.expanduser(host_path(parse_qs(url.query).get("cwd", [""])[0]))

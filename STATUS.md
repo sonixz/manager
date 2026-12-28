@@ -1,12 +1,12 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 010, 2026-12-24. The owner accepted
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 012, 2026-12-28 (Loops 011 and 012 are proposed, on a branch). The owner accepted
 Loops 004 to 008 on 2026-12-23, and Loops 009 and 010 on 2026-12-24, in this repository's session, and had the branch
 pushed each time (not main, no tag).
 
 ## In one line
 
-Version 0.10.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.12.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -43,9 +43,32 @@ Since Loop 011 (0.11.0), each coding tool is described in one place, and a sessi
 to (`not_applied`). Codex gets the engine's MCP server with the variables it needs, the servers the owner names, and
 `contained` as a profile of its own.
 
+Since Loop 012 (0.12.0), Gemini CLI is a session like the others: its own home for each session, a policy file for the engine's
+rules, states from its hooks, resume, usage.
+
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 012
+
+Gemini CLI is a tool of the engine (`manager/gemini.py`, version 0.12.0). The run is [docs/run-loop-012.md](docs/run-loop-012.md);
+the tests are in `tests/python/test_gemini.py`. **A stand-in only: no real Gemini CLI session**, no sign-in, no model call. What it
+does was read in the package of 0.74.1.
+
+| What | How it was verified |
+|---|---|
+| A session starts with its level, its first message and a home of its own; the engine's MCP server answers in its name | a stand-in that hides from its servers the variables the tool hides, in tmux |
+| No value in the settings, the policy or the ignore file; folder 0700, files 0600 | the test looks for the session's token in them |
+| The refusal paths, git rights, read only and locked folders as a policy; the tool would drop none of the patterns | tests, with the tool's own check of a pattern; **not with the real tool** |
+| States from its hooks, an approval with its question; Enter 0.15 s after the text | stand-in, in tmux |
+| Resume on the same conversation; a fork refused before any record is made | stand-in |
+| Usage: the last record of each answer, the cache apart | a conversation file written from its source |
+
+Tests: 252, offline (11 new). On Python 3.12.3 without the panel's library: all passed, 30 skipped. With it (Textual 8.2.8): 1 failed, 7 skipped,
+the panel's narrow terminal test, a timing one: repeated 12 times on Loop 011 it failed 5 times on 0.10.0 and 5 there. Two others
+failed once in a run on a loaded machine (`test_tree`, `test_host_history`); repeated 12 times, 6 and 0 failures on 0.10.0, 1 and
+0 here. Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 011
 

@@ -11,7 +11,7 @@ import uuid
 import subprocess
 import shutil
 
-from . import servers, tools
+from . import gemini, servers, tools
 from .gh import GitHub
 from .mcp_clients import McpClients, _sha, mask, place_name
 from .secretgate import SecretGate, clean_names
@@ -265,7 +265,7 @@ class Sessions:
         if git_push is None and git_merge is None:
             return self.set_level(sid, level or rec.get("level") or "auto", when)
         if not tools.can(rec["tool"], tools.DENY_RULES):
-            raise ValueError("git rights are Claude Code deny rules; Codex and shells have none")
+            raise ValueError("git rights are refusal rules of Claude Code and Gemini CLI; Codex and shells have none")
         before = self.git_rights(rec)
         self.store.update(sid, **{f"git_{k}": ("on" if v else "off") for k, v in (("push", git_push), ("merge", git_merge))
                                   if v is not None})
@@ -488,7 +488,7 @@ class Sessions:
             deny += [f"Edit(/{d['path']}/**)" for d in dirs if d["write"]]
         return {"keys": out, "deny": deny}
 
-    def deny_rules(self, rec: dict | None = None) -> list[str]:
+    def denied_paths(self) -> list[str]:
         """Paths no agent may read or change, at every level, « No permission » included (Claude Code applies deny
         rules in every mode). Its built-in file tools and the file commands it recognises in Bash are covered; a
         script that opens files itself is not (only an OS sandbox would stop that)."""
@@ -504,6 +504,11 @@ class Sessions:
             paths.append("/" + os.path.abspath(os.environ["GH_CONFIG_DIR"]).lstrip("/") + "/**")
         if self.memory:   # the archivist's owner token: with it an agent could make or revoke any access
             paths.append("/" + os.path.abspath(self.memory.token_file))
+        return paths
+
+    def deny_rules(self, rec: dict | None = None) -> list[str]:
+        """denied_paths and the session's git rights, as Claude Code writes them."""
+        paths = self.denied_paths()
         out = [f"Read({p})" for p in paths] + [f"Edit({p})" for p in paths]
         if rec and rec.get("id"):
             rights = self.git_rights(rec)
@@ -567,7 +572,35 @@ class Sessions:
             if mode == "fork":
                 return ["codex", "fork"] + notify + ([conversation] if conversation else [])
             return ["codex"] + notify
+        if rec["tool"] == "gemini":
+            return self._gemini_command(rec, " ".join(_q(c) for c in hook + ["gemini"]), mode, conversation)
         return list(TOOLS[rec["tool"]]["command"])
+
+    def _gemini_command(self, rec: dict, hook: str, mode: str, conversation: str) -> list[str]:
+        """Loop 012: its home (settings, hooks, servers) and its policy file are written again at each launch."""
+        if mode == "fork":
+            raise ValueError("Gemini CLI cannot continue a copy of a conversation")
+        rights, dirs = self.git_rights(rec), self.extra_dirs(rec)
+        git = ([] if rights["push"] else ["git push"]) + ([] if rights["merge"] else ["git merge", "git rebase"])
+        names = self.secret_names(rec) + [n for n in gemini.KEY_VARS if n in os.environ]
+        denied, cwd = self.denied_paths(), os.path.realpath(rec["cwd"])
+        # the tool joins this name to its folder, an absolute one too
+        ignore = os.path.relpath(os.path.realpath(gemini.ignore_file(self.home, rec["id"])), cwd)
+        what = gemini.settings(hook, self._servers(rec), names, ignore)
+        rules = gemini.policy(denied, git, self.access_of(rec) == "readonly", [d["path"] for d in dirs if not d["write"]])
+        path = gemini.prepare(self.home, rec["id"], tools.home("gemini"), what, rules, gemini.ignored(denied))
+        cmd = ["gemini", *tools.REGISTRY["gemini"].flags[rec.get("level") or "auto"], "--admin-policy", path]
+        for d in dirs:
+            cmd += ["--include-directories", d["path"]]
+        if self.trust_file and self.engine_made(rec["cwd"], rec.get("worktree") or "", rec.get("base_repo") or ""):
+            cmd.append("--skip-trust")   # as for Claude Code (Loop 010): only a folder the engine made itself
+        if rec.get("model"):
+            cmd += ["--model", rec["model"]]
+        if mode == "resume" and conversation and gemini.can_resume(self.home, conversation):
+            return cmd + ["--resume", conversation]
+        new_id = conversation if mode == "resume" and conversation and not gemini.chats(self.home, conversation) else str(uuid.uuid4())
+        self.store.touch_conversation(rec["id"], "gemini", new_id)
+        return cmd + ["--session-id", new_id]
 
     # ---------------------------------------------------------------- the agents' MCP server (Loop 6C)
     def _servers(self, rec: dict) -> dict:
@@ -676,6 +709,9 @@ class Sessions:
                # gets the PATH of the tmux client that made it)
                "PATH": session_path()}
         rec = self.store.get(sid) or {}
+        if rec.get("tool") == "gemini":   # Loop 012
+            env["GEMINI_CLI_HOME"] = gemini.session_home(self.home, sid)
+            env["GEMINI_CLI_TRUSTED_FOLDERS_PATH"] = gemini.trust_file(self.home)
         rid = rec.get("repo_id") or ""
         if rid:   # Loop 006: git in a connected repository's folder uses that repository's key, and no other
             try:
@@ -792,21 +828,20 @@ class Sessions:
         if remote and tools.can(tool, tools.REMOTE):
             self.store.update(rec["id"], remote_control=1)
             rec = self.store.get(rec["id"])
-        cmd = self.command_for(rec)
+        cmd, opening = self.command_for(rec), []
         if brief and tools.is_agent(tool):
             last = self.store.summaries(cwd=cwd)
             if last:  # the first message: read the latest summary of this folder (a small prompt, owner-approved)
-                cmd = cmd + [BRIEF_PROMPT.format(path=last[0]["path"])]
+                opening = tools.first_message(tool, BRIEF_PROMPT.format(path=last[0]["path"]))
         first = (first or "").strip()
         if first and tools.is_agent(tool):
             # Loop 49a: its first message, given by the owner (an MCP server's prompt, like /mcp__loop0__start "idea").
             # It takes the place of the brief: a slash command must be the message's beginning.
             if len(first) > 4000 or "\x00" in first:
                 raise ValueError("a first message of at most 4000 characters")
-            cmd = cmd[:-1] if (cmd and cmd[-1].startswith("Context from earlier sessions")) else cmd
-            if not (tools.can(tool, tools.SLASH_FIRST) and first.startswith("/")):
-                cmd = cmd + [first]
-        cmd = self._with_secrets(rec["id"], cmd, values)
+            typed = tools.can(tool, tools.SLASH_FIRST) and first.startswith("/")
+            opening = [] if typed else tools.first_message(tool, first)
+        cmd = self._with_secrets(rec["id"], cmd + opening, values)
         if tools.can(tool, tools.TRUST_FILE):   # Loop 010, finding M32: a folder the engine made, recorded as trusted before it starts
             self._trusted[rec["id"]] = self.record_trust(cwd, wt, base)
         try:
@@ -993,6 +1028,14 @@ class Sessions:
                     and not CLAUDE_BUSY.search(self._screen(rec)):
                 return "idle", "stopped (interrupted?)"
             return ("idle" if st == "ended" else st), message
+        if rec["tool"] == "gemini" and hs.get("state"):   # Loop 012: its own notices, a still terminal when none ends a turn
+            st, message = hs["state"], str(hs.get("message", ""))
+            answered = self._answered.get(rec["id"])
+            if st == "approval" and answered and _after(answered, hs):
+                return "working", ""
+            if st == "working" and t and not busy and "mono" in hs and time.monotonic() - float(hs["mono"]) > STALE_WORKING_SECONDS:
+                return "idle", "stopped (interrupted?)"
+            return ("idle" if st == "ended" else st), message
         if rec["tool"] == "codex":
             if busy and not (hs.get("state") == "done" and hs.get("time", 0) >= t.activity - 0.5):
                 return "working", ""
@@ -1050,8 +1093,18 @@ class Sessions:
     def send(self, sid: str, text: str, enter: bool = True) -> None:
         if self.get(sid)["state"] != "running":
             raise ValueError("the session is not running")
-        self.tmux.send_text(self.tmux_name(sid), text, enter)
+        self._type(sid, text, enter)
         self._answered[sid] = (time.time(), time.monotonic())
+
+    def _type(self, sid: str, text: str, enter: bool = True) -> None:
+        """Text then Enter. Loop 012: a tool that takes a quick Enter for a new line gets it a moment later."""
+        wait = tools.REGISTRY[tool].enter_after if (tool := (self.store.get(sid) or {}).get("tool")) in tools.REGISTRY else 0
+        if enter and wait:
+            self.tmux.send_text(self.tmux_name(sid), text, False)
+            time.sleep(wait)
+            self.tmux.run("send-keys", "-t", self.tmux_name(sid), "Enter")
+        else:
+            self.tmux.send_text(self.tmux_name(sid), text, enter)
 
     KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "y", "n", "1", "2", "3"}
 
@@ -1292,7 +1345,7 @@ class Sessions:
             raise PermissionError("this client may only read (level read): the owner raises it to drive")
         tool = str(a.get("tool") or "claude")
         if not tools.is_agent(tool):
-            raise ValueError("a client starts Claude Code (claude) or Codex (codex), never a shell")
+            raise ValueError("a client starts a coding tool (" + ", ".join(tools.AGENTS) + "), never a shell")
         if any(k in a for k in ("cwd", "path", "folder")):
             raise PermissionError("no folder from a client: name one of your places (my_profile lists them)")
         places = self.client_places(client)
@@ -1535,6 +1588,11 @@ class Sessions:
         if d["tool"] == "claude" and d.get("access") == "contained":
             notes.append(self.CONTAINED_ASKS)
         notes += d["not_applied"]   # Loop 011
+        if d["tool"] == "gemini":   # Loop 012
+            if not self.trust_file or not self.engine_made(d["cwd"], d.get("worktree") or "", d.get("base_repo") or ""):
+                notes.append("Gemini CLI asks whether to trust a folder it has not seen, and starts no program of its MCP servers before")
+            if not set(gemini.KEY_VARS) & (set(d["secrets"]) | set(os.environ)):
+                notes.append("no key is named for it (GEMINI_API_KEY among its secrets): it opens on its sign-in question")
         trust = self._trusted.get(sid)
         if trust and trust not in ("off", "not a folder the engine made"):
             notes.append("the tool's trust for this folder: " + trust)
@@ -1710,6 +1768,8 @@ class Sessions:
         d = self.get(sid)
         if d["tool"] == "shell":
             raise ValueError("a shell has no conversation to fork")
+        if not tools.can(d["tool"], tools.FORK):   # before any record is made
+            raise ValueError(f"{TOOLS[d['tool']]['label']} cannot continue a copy of a conversation")
         conv = conversation or self.last_conversation(sid)
         if not conv and tools.can(d["tool"], tools.CHOSEN_ID):
             raise ValueError("no conversation recorded yet for this session")
@@ -1736,7 +1796,7 @@ class Sessions:
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, time.strftime("summary-%Y%m%d-%H%M%S.md"))
         self._wrapping[sid] = ((time.time(), time.monotonic()), path, archive)
-        self.tmux.send_text(self.tmux_name(sid), WRAPUP_PROMPT.format(path=path))
+        self._type(sid, WRAPUP_PROMPT.format(path=path))
         return {**self.get(sid), "summary_path": path}
 
     def check_wrapups(self) -> list[str]:
@@ -1854,7 +1914,7 @@ class Sessions:
         open_ = [c for c in self.store.comments(sid) if c["status"] == "open"]
         if not open_:
             raise ValueError("no open comment to send")
-        self.tmux.send_text(self.tmux_name(sid), review.compose(open_))
+        self._type(sid, review.compose(open_))
         for c in open_:
             self.store.set_comment(c["id"], status="sent")
         return {"sent": len(open_)}

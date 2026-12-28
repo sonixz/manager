@@ -13,7 +13,7 @@ import json
 import os
 from collections import defaultdict
 
-from . import tools
+from . import gemini, tools
 
 _cache: dict = {}
 
@@ -93,7 +93,35 @@ def _read_codex(path: str) -> dict:
     return {"days": {day: row}, "models": {}}
 
 
-def conversation_usage(tool: str, conversation: str) -> dict | None:
+def _read_gemini(path: str) -> dict:
+    """Loop 012: each answer's own count. What was read again from the cache is inside « input » there."""
+    days: dict = defaultdict(lambda: defaultdict(int))
+    models: dict = defaultdict(int)
+    for d in gemini.records(path):
+        t = d.get("tokens")
+        if not isinstance(t, dict):
+            continue
+        row, out = days[str(d.get("timestamp", ""))[:10]], int(t.get("output") or 0) + int(t.get("thoughts") or 0)
+        row["input"] += max(0, int(t.get("input") or 0) - int(t.get("cached") or 0)) + int(t.get("tool") or 0)
+        row["output"] += out
+        row["cache_write"] += 0
+        row["cache_read"] += int(t.get("cached") or 0)
+        models[str(d.get("model", ""))] += out
+    return {"days": {k: dict(v) for k, v in days.items()}, "models": dict(models)}
+
+
+def _together(parts: list[dict]) -> dict:
+    out: dict = {"days": defaultdict(lambda: defaultdict(int)), "models": defaultdict(int)}
+    for p in parts:
+        for day, row in p["days"].items():
+            for k, v in row.items():
+                out["days"][day][k] += v
+        for m, v in p["models"].items():
+            out["models"][m] += v
+    return {"days": {k: dict(v) for k, v in out["days"].items()}, "models": dict(out["models"])}
+
+
+def conversation_usage(tool: str, conversation: str, home: str = "") -> dict | None:
     if not conversation:
         return None
     if tool == "claude":
@@ -102,6 +130,9 @@ def conversation_usage(tool: str, conversation: str) -> dict | None:
     if tool == "codex":
         files = glob.glob(os.path.join(_codex_dir(), "**", f"rollout-*{conversation}.jsonl"), recursive=True)
         return _cached(files[0], _read_codex) if files else None
+    if tool == "gemini" and home:   # its conversations are in the engine's data folder, one home for each session
+        found = [u for u in (_cached(p, _read_gemini) for p in gemini.chats(home, conversation)) if u]
+        return _together(found) if found else None
     return None
 
 
@@ -109,7 +140,7 @@ def total(row: dict) -> int:
     return sum(int(row.get(k, 0)) for k in ("input", "output", "cache_write", "cache_read"))
 
 
-def report(history: list[dict]) -> dict:
+def report(history: list[dict], home: str = "") -> dict:
     """Per session (with its conversations), per day, per tool. Sessions without a readable log say so."""
     by_day: dict = defaultdict(lambda: defaultdict(int))
     by_tool: dict = defaultdict(int)
@@ -120,7 +151,7 @@ def report(history: list[dict]) -> dict:
         rows = defaultdict(int)
         found = 0
         for c in s.get("conversations", []):
-            u = conversation_usage(s["tool"], c["conversation"])
+            u = conversation_usage(s["tool"], c["conversation"], home)
             if not u:
                 continue
             found += 1

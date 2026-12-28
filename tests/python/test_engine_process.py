@@ -83,7 +83,7 @@ class EngineProcessTest(unittest.TestCase):
     def test_the_panel_starts_an_engine_that_outlives_it_and_stop_ends_it(self):
         out = self.run_code(FAKE_TEXTUAL + STUB_PANEL + MAIN)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn("PANEL True 3", out.stdout)
+        self.assertIn("PANEL True 4", out.stdout)
         lines = out.stderr.strip().splitlines()
         self.assertEqual(len(lines), 1, out.stderr)
         for words in ("started in the background", engine.log_path(self.home), "manager stop"):

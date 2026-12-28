@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 012 · Gemini CLI · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 012 · 2026-12-28 · proposed, waiting for the owner</p>
+<h1>Gemini CLI, a terminal session like the others</h1>
+
+<h2>The owner's words</h2>
+<p>Translated: « Prioritise an independent sub-agent dedicated to the CLI adapters: Codex, Gemini, OpenCode (Antigravity if
+compatible), in a separate worktree, without ACP. »</p>
+
+<h2>What changed</h2>
+<ul>
+<li><strong>A home for each session</strong>: its settings, its hooks, its MCP servers, its conversations. A key is a name there,
+never a value.</li>
+<li><strong>The engine's rules as a policy file</strong>: the paths no agent opens, the git rights, read only.</li>
+<li><strong>Its state from its own notices</strong>: working, asking a permission, done.</li>
+<li><strong>Resume and usage</strong>, from its conversation files. It cannot continue a copy of a conversation: the engine says so.</li>
+<li><strong>Said in the record</strong>: it has no sandbox here, and <code>auto</code> is the same as <code>edits</code>.</li>
+</ul>
+
+<h2>Two plans its code changed</h2>
+<p>The first plan was a settings file per launch, by a variable the tool documents. The tool ignores that file unless root owns
+it: it is the administrator's. So each session has its own home instead.</p>
+<p>The first refusal patterns looked right and matched. The tool would have dropped every one: it refuses a pattern where a group is
+followed by a repeat sign. They were written again, and a test now makes the tool's own check.</p>
+
+<h2>Real, and stand-in</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th>How</th></tr>
+<tr><td>Gemini CLI 0.74.1's version and help</td><td>real program, no network, empty home</td></tr>
+<tr><td>What it does with its options and files</td><td>read in its package</td></tr>
+<tr><td>Sessions, servers, states, resume</td><td>a stand-in, in a real tmux</td></tr>
+<tr><td>A real Gemini CLI session</td><td>not run</td></tr>
+</table></div>
+
+<h2>Tests</h2>
+<p>252, offline, 11 new. On Python 3.12.3 without the panel's library: all passed, 30 skipped. With it (Textual 8.2.8): 1 failed, 7 skipped,
+the panel's narrow terminal test, a timing one: repeated 12 times on Loop 011 it failed 5 times on 0.10.0 and 5 there. Two others
+failed once in a run on a loaded machine (<code>test_tree</code>, <code>test_host_history</code>); repeated 12 times, 6 and 0 failures on 0.10.0, 1 and
+0 here. The run is in <a href="../docs/run-loop-012.md">docs/run-loop-012.md</a>.</p>
+
+<h2>Left to the owner</h2>
+<ul>
+<li>Its account: an API key given by its name, or Vertex AI.</li>
+<li>A first real session.</li>
+</ul>
+</main>
+</body>
+</html>

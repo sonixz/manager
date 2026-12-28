@@ -3,7 +3,8 @@
 Claude Code calls it for its hook events (JSON on stdin); Codex calls it as `notify` (JSON as the last argument).
 It writes $MANAGER_HOME/state/<session>.json atomically, prints nothing (Claude Code would add stdout to the
 conversation for some events) and always exits 0 so it can never block an agent.
-  python3 hook.py claude    |    python3 hook.py codex '<json>'
+Gemini CLI (Loop 012) calls it for its own hook events, like Claude Code.
+  python3 hook.py claude    |    python3 hook.py codex '<json>'    |    python3 hook.py gemini
 """
 import json
 import os
@@ -18,6 +19,16 @@ CLAUDE = {
     "SubagentStop": "working",
     "PreCompact": "working",
     "Stop": "done",
+    "SessionEnd": "ended",
+}
+
+GEMINI = {
+    "SessionStart": "idle",
+    "BeforeAgent": "working",
+    "BeforeTool": "working",
+    "AfterTool": "working",
+    "PreCompress": "working",
+    "AfterAgent": "done",
     "SessionEnd": "ended",
 }
 
@@ -54,6 +65,14 @@ def state_for(tool, payload):
         else:
             state = CLAUDE.get(event, "")
         return state, message, str(payload.get("session_id", ""))
+    if tool == "gemini":
+        event = str(payload.get("hook_event_name", ""))
+        if event == "Notification":
+            asked = payload.get("notification_type") == "ToolPermission"
+            state, message = ("approval" if asked else ""), str(payload.get("message", "") or "")[:300]
+        else:
+            state, message = GEMINI.get(event, ""), str(payload.get("prompt_response", "") or "")[:300]
+        return state, message, str(payload.get("session_id", ""))
     if tool == "codex":
         kind = str(payload.get("type", ""))
         state = "done" if kind == "agent-turn-complete" else ""
@@ -89,7 +108,7 @@ def main(argv):
                "conversation": conv or old.get("conversation", "")}
         # the last prompt the agent received, whoever typed it (the app, or the owner in its terminal): it answers a
         # pending ask_owner question; kept across the events that follow
-        if tool == "claude" and payload.get("hook_event_name") == "UserPromptSubmit":
+        if (tool, payload.get("hook_event_name")) in (("claude", "UserPromptSubmit"), ("gemini", "BeforeAgent")):
             rec["prompt_time"], rec["prompt_mono"] = rec["time"], rec["mono"]
         elif "prompt_mono" in old:
             rec["prompt_time"], rec["prompt_mono"] = old.get("prompt_time", 0), old["prompt_mono"]

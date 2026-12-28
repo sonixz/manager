@@ -32,7 +32,7 @@ Since 0.8.0 a session can be given secrets by name, from a provider you name; th
 
 Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in short:
 
-- **What works:** sessions (shells, Claude Code, Codex) in a private tmux server that outlive the engine; their
+- **What works:** sessions (shells, Claude Code, Codex, Gemini CLI) in a private tmux server that outlive the engine; their
   records in SQLite; their state from the agents' own hooks; a local HTTP API for everything done to a session; an
   MCP server with eight tools, through which an agent starts children, writes to them and stops them; a token per
   session, checked by the engine; clients from outside, each with its own token and a level, through the same MCP
@@ -52,7 +52,7 @@ Yes, locally, on Linux and WSL. [STATUS.md](STATUS.md) is the full account; in s
   shell child and wrote to it, and was refused by the engine on a session not its own
   ([docs/real-agent-loop-002.md](docs/real-agent-loop-002.md)). The engine and the panel also started on Python 3.14
   on another machine; the tests run on 3.14 in CI only.
-- **What was not tried:** a real Codex session; a real tunnel and a real assistant driving a client; the real
+- **What was not tried:** a real Codex or Gemini CLI session; a real tunnel and a real assistant driving a client; the real
   GitHub CLI, a real deploy key and GitHub itself (stand-ins only); the tests on Python 3.10, 3.11 and 3.14 on a machine of ours (CI runs
   them); macOS and native Windows.
 - **What it is not:** safe on a network (below), or a terminal emulator of its own: the session pane is tmux,
@@ -102,7 +102,7 @@ uses neither and says the host is unknown, which proves nothing about git); when
 level, `full` too. `my_profile` says the first and the last, and `repo_status` whether the clone has an identity. A
 `worktree` on a repository that has no commit yet is refused before anything is made.
 
-A drive client starts Claude Code or Codex (never a shell) only in its **places**, the folders the owner named for it
+A drive client starts Claude Code, Codex or Gemini CLI (never a shell) only in its **places**, the folders the owner named for it
 (it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`; `full` too where the engine
 allows it, below), with an optional first
 message in words (no slash command, no line starting with `!`). It writes to the sessions it started, and stops or
@@ -294,7 +294,7 @@ program decides how it reaches its vault: the engine holds no credential for it.
 
 ## Servers you name for your sessions
 
-`MANAGER_SERVERS_FILE` names one JSON file; its MCP servers are given to every Claude Code or Codex session at its launch,
+`MANAGER_SERVERS_FILE` names one JSON file; its MCP servers are given to every session of a coding tool at its launch,
 beside the engine's own and the memory:
 
 ```json
@@ -309,11 +309,24 @@ it changes. One wrong entry and no session gets any of them: `not_applied`, in t
 
 ## What a tool is not held to
 
-Claude Code and Codex do not take the same rules. `not_applied`, in a session's record and in the answer to a client's
+The coding tools do not take the same rules. `not_applied`, in a session's record and in the answer to a client's
 start, says in sentences what does not apply to that session. For Codex: the engine's refusal rules and git rights are not
 enforced; `edits` and `auto` are the same; `.git` is read only inside its sandbox, so a commit asks (`ask`) or fails (`edits`,
 `auto`); its network is off unless `MANAGER_CODEX_NETWORK` names the level. `contained` gives Codex a permission profile of
 that launch, at every level, `full` too: tried with the real 0.169.0's own sandbox, not yet in a real session.
+For Gemini CLI: it has no sandbox here. The refusal rules, the git rights, `contained` and `readonly` hold its file tools, by a
+policy file of that launch; a shell command it was allowed can read and write what the user it runs as can. `auto` is the same as
+`edits`: it asks before a shell command, and only `full` never asks.
+
+## Gemini CLI
+
+Each session has a home of its own in the engine's data folder (`sessions/<id>/gemini`), with the engine's hooks, the MCP servers
+and its conversations. Your `~/.gemini/GEMINI.md` is linked there; your other Gemini settings and extensions are not used. The
+folders you say you trust are kept for all sessions.
+
+Give it its key by name: `GEMINI_API_KEY` among the session's [secrets](#secrets-given-to-a-session), or Vertex AI's variables.
+Without one it opens on its sign-in question. A conversation can be resumed; a copy of one cannot be continued (`fork` says so).
+This was built from the code of 0.74.1 and tested with a stand-in: [docs/run-loop-012.md](docs/run-loop-012.md).
 
 `GET /tools` says for each tool whether a sign-in is there (`sign_in`), from the presence of its file or the name of its
 variable. Nothing is opened, and « seen » does not say that the sign-in still works. A key given to sessions by
@@ -341,7 +354,7 @@ You need Linux or WSL (Ubuntu here), Python 3.10 or newer with its `venv` module
   claude                                               # once, by hand: log in, then quit
   ```
 
-  For Codex, install it as its own instructions say, and run `codex` once by hand the same way. manAIger never
+  For Codex, install it as its own instructions say, and run `codex` once by hand the same way. For Gemini CLI: `npm install -g @google/gemini-cli` (Node 20 or newer). manAIger never
   installs a tool and never logs in for you; when a tool is missing, the panel says so and the engine refuses to start
   it, with the line above.
 
@@ -417,7 +430,7 @@ Why a session rather than the tree when in doubt: in a session, a stray key show
 wiped out before Enter; in the tree, a letter is a command.
 
 **The tree.** Each row shows the state's mark (● working, ◆ waits for you, ✓ done, ○ ready, ✕ ended), the tool
-(✻ Claude Code, ◎ Codex, ❯ shell), the name, and `?` for a session that asks before every change or `!` for one that
+(✻ Claude Code, ◎ Codex, ✦ Gemini CLI, ❯ shell), the name, and `?` for a session that asks before every change or `!` for one that
 never asks. A group's row counts its sessions and those waiting (⚑). The line at the bottom names the session shown,
 its state and how many sessions wait for you.
 

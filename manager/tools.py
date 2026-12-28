@@ -6,11 +6,13 @@ sessions.command_for, its events in hook.py and its reader in usage.py: nothing 
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
 from dataclasses import dataclass, field
 
+from . import gemini
 from .config import setting
 
 # What only some tools can be held to. The engine asks « can(tool, …) », never « is it Claude Code ».
@@ -20,6 +22,8 @@ REMOTE = "remote_control"  # followed from the vendor's app
 TRUST_FILE = "trust_file"  # a folder recorded as trusted before the start (Loop 010)
 SLASH_FIRST = "slash_first"  # a first message may be a slash command
 CHOSEN_ID = "chosen_id"  # the engine chooses the conversation's id
+FORK = "fork"  # a new session may continue a copy of a conversation
+HOOKS = "hooks"  # its own notices say what it is doing, a permission asked included
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,8 @@ class Tool:
     logs_setting: str = ""  # the setting that names them instead
     sign_in_files: tuple[str, ...] = ()  # inside its home: their presence is read, never their content
     sign_in_vars: tuple[str, ...] = ()
+    first_option: str = ""  # the option that carries a first message ("": the last word of the command)
+    enter_after: float = 0.0  # seconds between a typed text and its Enter, for a tool that takes a quick Enter as a new line
 
     @property
     def agent(self) -> bool:
@@ -57,7 +63,7 @@ REGISTRY: dict[str, Tool] = {
                 "full": ("--dangerously-skip-permissions",),
                 "config": (),
             },
-            can=frozenset({DENY_RULES, OS_SANDBOX, REMOTE, TRUST_FILE, SLASH_FIRST, CHOSEN_ID}),
+            can=frozenset({DENY_RULES, OS_SANDBOX, REMOTE, TRUST_FILE, SLASH_FIRST, CHOSEN_ID, FORK, HOOKS}),
             home_var="CLAUDE_CONFIG_DIR",
             home_default="~/.claude",
             logs="projects",
@@ -77,11 +83,32 @@ REGISTRY: dict[str, Tool] = {
                 "full": ("--dangerously-bypass-approvals-and-sandbox",),
                 "config": (),
             },
+            can=frozenset({FORK}),
             home_var="CODEX_HOME",
             home_default="~/.codex",
             logs="sessions",
             logs_setting="CODEX_DIR",
             sign_in_files=("auth.json",),
+        ),
+        Tool(
+            key="gemini",
+            label="Gemini CLI",
+            command=("gemini",),
+            install="install it with: npm install -g @google/gemini-cli; it signs in with a key given by its name "
+            "(GEMINI_API_KEY) or with Vertex AI's variables",
+            flags={  # it has no level that judges a command: « auto » is « edits », and only « full » never asks
+                "ask": ("--approval-mode", "default"),
+                "edits": ("--approval-mode", "auto_edit"),
+                "auto": ("--approval-mode", "auto_edit"),
+                "full": ("--approval-mode", "yolo"),
+                "config": (),
+            },
+            can=frozenset({DENY_RULES, CHOSEN_ID, HOOKS}),
+            home_var="GEMINI_CLI_HOME",
+            home_default="~",
+            sign_in_vars=gemini.KEY_VARS,
+            first_option="--prompt-interactive",
+            enter_after=0.15,
         ),
         Tool(key="shell", label="Shell", command=()),
     )
@@ -196,9 +223,32 @@ def codex_flags(level: str, access: str, writable: list[str], readable: list[str
     return flags
 
 
+def first_message(tool: str, text: str) -> list[str]:
+    """A first message as the tool takes it on its command line."""
+    option = REGISTRY[tool].first_option
+    return [f"{option}={text}"] if option else [text]
+
+
+def _gemini_not_applied(level: str, access: str) -> list[str]:
+    out = [
+        "Gemini CLI has no sandbox here: the refusal rules, contained and read only hold its file tools; a shell command can "
+        "read and write what the user it runs as can, and a search in an extra folder may show a line of a .env file",
+        "it runs with a home of its own: the owner's GEMINI.md is there, his other Gemini settings and extensions are not",
+    ]
+    if level == "auto":
+        out.append("auto is the same as edits for Gemini CLI: it edits alone and asks before a shell command")
+    if level == "full":
+        out.append("level full: it never asks" + (", except before a shell command (read only)" if access == "readonly" else ""))
+    if glob.glob(os.path.join(gemini.SYSTEM_POLICIES, "*.toml")):
+        out.append("this machine has an administrator's policies for Gemini CLI: it ignores the engine's refusal rules")
+    return out
+
+
 def not_applied(tool: str, level: str, access: str, push: bool) -> list[str]:
     """What the engine asks of a session and cannot hold this tool to, in sentences: kept in the session's record and
     told to who starts it (finding M52)."""
+    if tool == "gemini":
+        return _gemini_not_applied(level, access)
     if tool != "codex":
         return []
     out = [

@@ -3,7 +3,7 @@
 # One line per item: name=path-or-empty|version
 # With the engine's port as first argument, it also says whether something
 # listens on that port. manager doctor runs it.
-for c in python3 tmux git ssh claude codex; do
+for c in python3 tmux git ssh claude codex gemini; do
   p="$(command -v "$c" 2>/dev/null)"; v=""
   case "$c" in
     python3) [ -n "$p" ] && v="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')";;
