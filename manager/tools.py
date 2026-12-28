@@ -26,6 +26,11 @@ FORK = "fork"  # a new session may continue a copy of a conversation
 HOOKS = "hooks"  # its own notices say what it is doing, a permission asked included
 
 
+# Loop 014: the only word of a caller on a launch line that is not behind a « -- » or an « = ». It never starts with a dash: a
+# tool would read « --yolo » as an option. OpenCode names its models « provider/model ».
+MODEL_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-\[\]/:@]{0,99}")
+
+
 @dataclass(frozen=True)
 class Tool:
     key: str

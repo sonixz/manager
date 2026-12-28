@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-014",
+  "summary": "manAIger 0.14.0 on a branch, not published. A session's branch is one the engine made, tested for the four tools from its making to its cleaning. A model's name can no longer be read as an option of a tool, and OpenCode's provider/model names are accepted. Stand-ins only.",
+  "delivered": [
+    "A test of the whole path of a worktree for Claude Code, Codex, Gemini CLI and OpenCode.",
+    "A test of every launch line against the tools' own worktree options.",
+    "A model's name checked before anything is made; it never starts with a dash.",
+    "A Codex timing test corrected."
+  ],
+  "changedFiles": [
+    "README.md",
+    "STATUS.md",
+    "devlog/index.html",
+    "devlog/loop-014.html",
+    "docs/run-loop-014.md",
+    "loops/014-mission.md",
+    "loops/014-report.json",
+    "manager/__init__.py",
+    "manager/mcp_agents.py",
+    "manager/sessions.py",
+    "manager/tools.py",
+    "pyproject.toml",
+    "tests/python/test_engine.py",
+    "tests/python/test_worktree.py"
+  ],
+  "decisions": [
+    "Proposed: no tool's own worktree option is ever used."
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest, all 267 tests in isolated groups (no network, empty environment, without Textual)",
+      "result": "passed",
+      "notes": "267 run, all passed, 30 skipped."
+    },
+    {
+      "command": "the same with Textual 8.2.8, 6 groups at a time",
+      "result": "failed",
+      "notes": "267 run, 7 skipped, 1 failed: test_a_session_made_here_gets_the_keys_and_the_status_line_says_so, a timing test of the panel; run again it passed 11 times in 12. It failed 6 times in 12 on 0.10.0."
+    },
+    {
+      "command": "test_codex_notify_and_terminal_activity, 20 times after its correction",
+      "result": "passed",
+      "notes": "20 passes; 17 before."
+    },
+    {
+      "command": "uvx ruff check manager tests; uvx mypy manager",
+      "result": "passed",
+      "notes": "clean"
+    },
+    {
+      "command": "python3 -I tools/check_public.py",
+      "result": "passed",
+      "notes": "on a copy of the tracked files"
+    },
+    {
+      "command": "A real tool in a worktree the engine made",
+      "result": "not_run",
+      "notes": "It comes with the first real sessions: the owner's."
+    }
+  ],
+  "remainingWork": [
+    "A first real session of each tool, in a worktree too.",
+    "The panel's timing tests fail now and then on a loaded machine, before this loop too."
+  ],
+  "blockers": [],
+  "nextSteps": [
+    "Antigravity CLI, if it is compatible."
+  ],
+  "reportedAt": "2026-12-28T17:48:46Z"
+}

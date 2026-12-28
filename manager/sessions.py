@@ -807,6 +807,8 @@ class Sessions:
                repo: str = "") -> dict:
         if tool not in TOOLS:
             raise ValueError(f"unknown tool: {tool}")
+        if model and not tools.MODEL_OK.fullmatch(model):   # Loop 014: before the branch, so a refused start leaves none
+            raise ValueError("a model name of letters, digits, dots, dashes and / : @, that starts with a letter or a digit")
         need_program(tool)   # before any record or tmux session: nothing is left of a refused start
         if not NAME_OK.match(name or ""):
             raise ValueError("a name of 1 to 60 characters")
@@ -841,8 +843,6 @@ class Sessions:
         level = self.level_for(level, grp, parent)
         if parent:
             self.check_caps(parent)
-        if model and not re.match(r"^[A-Za-z0-9._\-\[\]]{1,60}$", model):
-            raise ValueError("a model name of letters, digits, dots and dashes")
         # Loop 008: its secrets are asked before anything is made: a provider that cannot give them refuses the start
         secret_names = clean_names(secrets)
         values = self.secretgate.fetch("new: " + name.strip()[:60], name.strip(), secret_names) if secret_names else {}

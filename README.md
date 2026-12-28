@@ -100,7 +100,8 @@ uses neither and says the host is unknown, which proves nothing about git); when
 (`user.name`, `user.email`), that a commit fails until you set one; when the session may not push; and with
 `contained` file access, that Claude Code then asks the person before a shell command it cannot read through, at every
 level, `full` too. `my_profile` says the first and the last, and `repo_status` whether the clone has an identity. A
-`worktree` on a repository that has no commit yet is refused before anything is made.
+`worktree` on a repository that has no commit yet is refused before anything is made. The branch is always the engine's own (`am/…`),
+whatever the tool: no tool's own worktree option is used.
 
 A drive client starts Claude Code, Codex, Gemini CLI or OpenCode (never a shell) only in its **places**, the folders the owner named for it
 (it sees their names, never their paths), at most at its **cap** (`ask`, `edits` or `auto`; `full` too where the engine

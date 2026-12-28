@@ -37,7 +37,7 @@ TOOLS = [
                      "cwd": {"type": "string", "description": "folder; yours by default"}, "group": {"type": "string"},
                      "worktree": {"type": "boolean", "description": "its own git branch in a worktree beside the repository"},
                      "level": {"type": "string", "enum": ["ask", "edits", "auto", "full"], "description": "permissions; capped at yours"},
-                     "model": {"type": "string", "description": "the model to run, e.g. opus, sonnet, haiku (Claude Code) or a Codex model"},
+                     "model": {"type": "string", "description": "the model to run, e.g. opus, sonnet, haiku (Claude Code), a Codex or Gemini model, or provider/model (OpenCode)"},
                      "access": {"type": "string", "enum": ["open", "contained", "readonly"], "description": "file access: open, contained (its file tools stay in its folder) or readonly; never less restricted than yours"},
                      "remote": {"type": "boolean", "description": "Claude Code: Remote Control, so the owner can follow it from claude.ai/code or the Claude app; yours by default"},
                      "prompt": {"type": "string", "description": "its first message (not a shell): what to do; at most 4000 characters"}}, "required": ["name", "tool"]}},

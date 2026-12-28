@@ -1,12 +1,12 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 013, 2026-12-28 (Loops 011 to 013 are proposed, on a branch). The owner accepted
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 014, 2026-12-28 (Loops 011 to 014 are proposed, on a branch). The owner accepted
 Loops 004 to 008 on 2026-12-23, and Loops 009 and 010 on 2026-12-24, in this repository's session, and had the branch
 pushed each time (not main, no tag).
 
 ## In one line
 
-Version 0.13.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.14.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -52,6 +52,20 @@ repository cannot lift, no hosted model by accident.
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 014
+
+A session's branch is one the engine made, for every tool (version 0.14.0). The run is
+[docs/run-loop-014.md](docs/run-loop-014.md); the tests are in `tests/python/test_worktree.py`, with stand-ins.
+
+| What | How it was verified |
+|---|---|
+| The four tools work in the worktree the engine made, and find no file of the engine in it | stand-ins, real git and tmux |
+| Ending the session removes the worktree and keeps a branch not merged | same |
+| No launch line uses a tool's own worktree option, at any level | the command of each |
+| A model's name can no longer be read as an option (`--yolo` was accepted before) | refused, with no record and no branch left |
+
+267 tests. Without Textual all passed (30 skipped). With Textual one failed (7 skipped): a timing test of the panel, the session made from the tree; run again it passed 11 times in 12, and it already failed 6 times in 12 on 0.10.0. The Codex timing test that failed now and then is corrected: it asked the state twice and judged the second answer; 20 passes in 20. Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 013
 
