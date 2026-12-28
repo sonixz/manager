@@ -45,7 +45,11 @@ What is left, in order. The owner decides what goes into each loop; items marked
 13. **See CI pass** on Loop 003's commits, Python 3.14 included (no 3.14 on the machine where it was built).
 14. **The two panes, tried further** in a person's terminal: the mouse's drag to copy and its wheel, OSC 52 to the
    clipboard, `clip.exe` and `wslview` under WSL, and a terminal or system that takes Ctrl+Space.
-15. **Try Codex** with a real session (owner's go needed): does it hand `MANAGER_SESSION_TOKEN` to its MCP servers.
+15. **Try Codex** with a real session (owner's go needed). Its source says it does not hand `MANAGER_SESSION_TOKEN` to its MCP
+   servers by itself; Loop 011 names the variables. Still to see: that, the `contained` profile, and a commit inside its
+   sandbox (`.git` is read only there: whether a level may write it is the owner's choice).
+   Codex's hooks (a permission asked, the start of a turn) stay unused: untrusted, they open a question at its start, and
+   the option that skips it trusts a repository's own hooks too.
 16. **The states of a real agent, closer** (proposed): « working » before the first hook (a folder-trust question),
    and the turn back to « working » after « done » seen in Loop 002 (docs/real-agent-loop-002.md).
 17. **The third timing test** (`test_cli`, the engine answers `/health`): it failed once in Loop 001's check; not seen

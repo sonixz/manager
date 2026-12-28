@@ -39,9 +39,36 @@ that `contained` may stop a session on a question (M28, M29, M31); a worktree be
 Claude Code's trust is recorded for the folders the engine made (M32, `MANAGER_TOOL_TRUST`); the owner has his own
 route to create a repository (`POST /provisions`).
 
+Since Loop 011 (0.11.0), each coding tool is described in one place, and a session's record says what its tool is not held
+to (`not_applied`). Codex gets the engine's MCP server with the variables it needs, the servers the owner names, and
+`contained` as a profile of its own.
+
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 011
+
+One description for every coding tool (`manager/tools.py`), and what a Codex session was missing (findings M42, M52, M53 and
+M54 of the hosted lab). The run is [docs/run-loop-011.md](docs/run-loop-011.md); the tests are in
+`tests/python/test_tools.py`. **Stand-ins only: no real Codex or Claude Code session was started.** What Codex does was read
+in its source at the tag of 0.169.0; its real program was run for its version and its help.
+
+| What | How it was verified |
+|---|---|
+| Codex starts an MCP server with eleven variables of its own list, none of a session's: until now the engine's server had no token there. The launch now names the four it needs, and it answers in the session's name | Codex's source; a stand-in that starts its servers that way, in the tests and the run |
+| The servers of `MANAGER_SERVERS_FILE` reach both tools; a file that holds a value gives none, and the record says so without repeating it | tests, the run |
+| `contained` for Codex is a permission profile, at every level, `full` too (before: no difference, and at `full` no sandbox) | the options, parsed as TOML; **not run with the real Codex** |
+| `MANAGER_CODEX_NETWORK` per level; extra folders passed; no update question at start | tests, the run |
+| Codex's approval is its question box at the end of the screen, with the question as the message; « allow » in an answer is not one | a screen written from Codex's source, in tmux |
+| Usage is looked for in `$CODEX_HOME` and `$CLAUDE_CONFIG_DIR` | tests |
+| `GET /tools` says whether a sign-in is there; the file is not opened (the test makes it unreadable) | tests, the run |
+| Claude Code's launch: the same options and the same files as before when no new setting is used | the earlier tests, unchanged |
+
+Tests: 240, offline (12 new). On Python 3.12.3 without the panel's library: 240 run, all passed, 30
+skipped; with it (Textual 8.2.8) 240 run, all passed, 7 skipped. In an earlier full run `test_engine`'s « Codex notify and
+terminal activity » failed: it is the known timing one (repeated 20 times, it failed 3 times on 0.10.0 and once on this
+loop). Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 010
 

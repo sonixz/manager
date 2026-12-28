@@ -37,8 +37,14 @@ VARIABLES = {
     "MANAGER_HOME": f"data folder: token, database, per-session files (default $XDG_DATA_HOME/{DEFAULT_FOLDER})",
     "MANAGER_TMUX_SOCKET": f"name of the private tmux server's socket, tmux -L <name> (default {DEFAULT_SOCKET})",
     "MANAGER_HOST_SAMPLE": "seconds between two readings of memory and processor (default 30); 0 or off stops them",
-    "MANAGER_CLAUDE_DIR": "where Claude Code keeps its conversation logs, for token usage (default ~/.claude/projects)",
-    "MANAGER_CODEX_DIR": "where Codex keeps its session logs, for token usage (default ~/.codex/sessions)",
+    "MANAGER_CLAUDE_DIR": "where Claude Code keeps its conversation logs, for token usage (default projects in "
+    "$CLAUDE_CONFIG_DIR, else ~/.claude/projects)",
+    "MANAGER_CODEX_DIR": "where Codex keeps its session logs, for token usage (default sessions in $CODEX_HOME, "
+    "else ~/.codex/sessions)",
+    "MANAGER_CODEX_NETWORK": "levels, separated by commas (ask, edits, auto), at which Codex's own sandbox has the "
+    "network; empty (default): none",
+    "MANAGER_SERVERS_FILE": "an absolute path: a JSON file of MCP servers given to every Claude Code or Codex session at "
+    "its launch; it names variables, never a value; empty (default): none",
     "MANAGER_CLIENT_MAX_RUNNING": "sessions a client from outside may have running at once, its own and those under "
     "them (default 2); 0: no limit",
     "MANAGER_CLIENT_GIT": "on: a client's sessions may git push, merge and rebase by default; off (default): they may "
@@ -114,6 +120,8 @@ class Config:
     secrets_command: str = ""
     tool_trust: bool = True
     tool_state_file: str = ""
+    codex_network: str = ""
+    servers_file: str = ""
 
     @property
     def token_path(self) -> str:
@@ -225,6 +233,16 @@ def load(env=None) -> Config:
         if raw.strip().lower() not in ON_OFF:
             raise ConfigError(f"{var}: {raw!r} is not on or off")
         tool_trust = ON_OFF[raw.strip().lower()]
+    raw, var = setting("CODEX_NETWORK", env)   # Loop 011
+    codex_network = ",".join(x.strip() for x in raw.split(",") if x.strip())
+    wrong = [x for x in codex_network.split(",") if x and x not in ("ask", "edits", "auto")]
+    if wrong:
+        raise ConfigError(f"{var}: {raw!r}: levels among ask, edits, auto (full has no sandbox)")
+    raw, var = setting("SERVERS_FILE", env)
+    servers_file = _expand(raw.strip(), env) if raw.strip() else ""
+    if servers_file and not os.path.isabs(servers_file):
+        raise ConfigError(f"{var}: {raw!r} is not an absolute path")
+
     cdir = env.get("CLAUDE_CONFIG_DIR", "").strip()
     tool_state_file = os.path.join(_expand(cdir, env), ".claude.json") if cdir else _expand("~/.claude.json", env)
 
@@ -245,4 +263,6 @@ def load(env=None) -> Config:
         secrets_command=secrets_command,
         tool_trust=tool_trust,
         tool_state_file=tool_state_file,
+        codex_network=codex_network,
+        servers_file=servers_file,
     )

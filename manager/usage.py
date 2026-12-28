@@ -4,7 +4,8 @@ amount, so none is invented (many users are on a subscription, where a « price 
 
 Claude Code: ~/.claude/projects/*/<conversation id>.jsonl, assistant messages' `usage` (counted once per message id).
 Codex: ~/.codex/sessions/**/rollout-*<thread id>.jsonl, the last `token_count` event's `total_token_usage`.
-MANAGER_CLAUDE_DIR and MANAGER_CODEX_DIR override the folders (tests)."""
+Loop 011: the folders follow the home the tools are started with (CLAUDE_CONFIG_DIR, CODEX_HOME); MANAGER_CLAUDE_DIR and
+MANAGER_CODEX_DIR name others."""
 from __future__ import annotations
 
 import glob
@@ -12,17 +13,17 @@ import json
 import os
 from collections import defaultdict
 
-from .config import setting
+from . import tools
 
 _cache: dict = {}
 
 
 def _claude_dir() -> str:
-    return setting("CLAUDE_DIR")[0] or os.path.expanduser("~/.claude/projects")
+    return tools.logs_dir("claude")
 
 
 def _codex_dir() -> str:
-    return setting("CODEX_DIR")[0] or os.path.expanduser("~/.codex/sessions")
+    return tools.logs_dir("codex")
 
 
 def _cached(path: str, reader):
@@ -114,7 +115,7 @@ def report(history: list[dict]) -> dict:
     by_tool: dict = defaultdict(int)
     sessions = []
     for s in history:
-        if s["tool"] not in ("claude", "codex"):
+        if not tools.is_agent(s["tool"]):
             continue
         rows = defaultdict(int)
         found = 0

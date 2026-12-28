@@ -358,7 +358,7 @@ class TreeScreen(Screen):
         if action in ("links", "rename", "move", "resume", "fork", "wrap_up", "stop", "restart", "archive", "remove"):
             if s is None:
                 return False
-            agent = s.get("tool") in ("claude", "codex")
+            agent = s.get("tool") not in ("", None, "shell")
             running = s.get("state") == "running"
             if action in ("fork", "wrap_up") and not agent:
                 return False

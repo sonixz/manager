@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop 011 · One description for every coding tool · manAIger</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fbfaf7; --ink: #1d1c1a; --soft: #5f5b54; --line: #dedad2; --card: #ffffff; --accent: #3b4f7a; --code: #f1eee8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161719; --ink: #eceae6; --soft: #a5a29c; --line: #33353a; --card: #1e1f22; --accent: #a9bce6; --code: #26272b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  .meta, .note { color: var(--soft); font-size: 0.92rem; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 0.88em ui-monospace, Consolas, monospace; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font: 0.82rem/1.5 ui-monospace, Consolas, monospace; }
+  pre code { background: none; padding: 0; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  li { margin: 4px 0; }
+  .shot { margin: 14px 0 4px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--line); background: #1e1e1e; }
+  .shot img { display: block; width: 100%; height: auto; }
+  @media (max-width: 700px) { .shot img { min-width: 560px; } }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--soft); font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><a href="index.html">Devlog</a> · Loop 011 · 2026-12-28 · proposed, waiting for the owner</p>
+<h1>One description for every coding tool, and what a Codex session was missing</h1>
+
+<h2>The owner's words</h2>
+<p>Translated: « Prioritise an independent sub-agent dedicated to the CLI adapters: Codex, Gemini, OpenCode (Antigravity if
+compatible), in a separate worktree, without ACP. » « Check sign-in, MCP, tmux, worktrees and real tests, and tell the
+simulated ones apart. Do not expose secrets. »</p>
+
+<h2>What was found</h2>
+<p>Codex starts its MCP servers with a short list of variables of its own. A session's are not in it. So inside a Codex
+session, the engine's own server had no token: it could not list, start or stop anything. This was read in Codex's source,
+then reproduced with a stand-in that starts its servers the same way.</p>
+
+<h2>What changed</h2>
+<ul>
+<li><strong>One place</strong>: <code>manager/tools.py</code> describes each tool: its program, its flags by level, its home,
+what it can be held to. The next tools are added there.</li>
+<li><strong>Codex reaches the engine</strong>: its launch names the four variables the server needs. Names, never values.</li>
+<li><strong>The owner's servers</strong>: one file, <code>MANAGER_SERVERS_FILE</code>, for every tool. A file that holds a value
+where a name is expected is refused.</li>
+<li><strong><code>contained</code> for Codex</strong>: a permission profile, at every level. Before, it changed nothing, and at
+<code>full</code> there was no sandbox.</li>
+<li><strong>Said, not left to be found out</strong>: <code>not_applied</code>, in a session's record, lists what its tool is not
+held to.</li>
+<li><strong>An approval is a question</strong>: Codex's own box on the screen, not the word « allow » in an answer.</li>
+<li>Usage follows the tool's home; <code>GET /tools</code> says whether a sign-in is there without opening it; the network in
+Codex's sandbox is the owner's choice per level.</li>
+</ul>
+
+<h2>Real, and stand-in</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th>How</th></tr>
+<tr><td>Codex 0.169.0's version and help</td><td>real program, no network, empty home</td></tr>
+<tr><td>What Codex does with its options</td><td>read in its source, at that version's tag</td></tr>
+<tr><td>Sessions, servers, approvals, usage</td><td>stand-ins, in a real tmux</td></tr>
+<tr><td>A real Codex session, the <code>contained</code> profile in the real program</td><td>not run</td></tr>
+</table></div>
+
+<h2>Tests</h2>
+<div class="wrap"><table>
+<tr><th>Run</th><th class="num">Tests</th><th>Result</th></tr>
+<tr><td>Python 3.12.3, without the panel's library</td><td class="num">240</td><td>all passed, 30 skipped</td></tr>
+<tr><td>The same with it (Textual 8.2.8)</td><td class="num">240</td><td>all passed, 7 skipped</td></tr>
+</table></div>
+<p class="note">One timing test, already known, failed in an earlier run: repeated 20 times, it failed 3 times on the version before and
+once on this one. The run is
+in <a href="../docs/run-loop-011.md">docs/run-loop-011.md</a>.</p>
+
+<h2>Left to the owner</h2>
+<ul>
+<li>Whether Codex may commit inside its sandbox: it keeps <code>.git</code> read only, so at the levels that never ask a
+commit fails.</li>
+<li>The levels at which it has the network. None today.</li>
+<li>A first real Codex session.</li>
+</ul>
+</main>
+</body>
+</html>

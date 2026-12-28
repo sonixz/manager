@@ -1,0 +1,210 @@
+"""The coding tools a session can run, each described in one place (Loop 011): its program, how it is installed, its flags
+for each level, the home it keeps its sign-in and its logs in, and what the engine cannot hold it to.
+
+A tool is always the program's own screen in a terminal. Adding one is adding a Tool here, its launch line in
+sessions.command_for, its events in hook.py and its reader in usage.py: nothing else in the engine names a tool."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import dataclass, field
+
+from .config import setting
+
+# What only some tools can be held to. The engine asks « can(tool, …) », never « is it Claude Code ».
+DENY_RULES = "deny_rules"  # the engine's refusal rules (keys, tokens, .env) and a session's git rights
+OS_SANDBOX = "os_sandbox"  # the tool's own sandbox, switched on by the engine
+REMOTE = "remote_control"  # followed from the vendor's app
+TRUST_FILE = "trust_file"  # a folder recorded as trusted before the start (Loop 010)
+SLASH_FIRST = "slash_first"  # a first message may be a slash command
+CHOSEN_ID = "chosen_id"  # the engine chooses the conversation's id
+
+
+@dataclass(frozen=True)
+class Tool:
+    key: str
+    label: str
+    command: tuple[str, ...]
+    install: str = ""
+    flags: dict[str, tuple[str, ...]] = field(default_factory=dict)  # by level
+    can: frozenset[str] = frozenset()
+    home_var: str = ""  # the variable that moves the tool's home
+    home_default: str = ""
+    logs: str = ""  # where its logs are, inside its home
+    logs_setting: str = ""  # the setting that names them instead
+    sign_in_files: tuple[str, ...] = ()  # inside its home: their presence is read, never their content
+    sign_in_vars: tuple[str, ...] = ()
+
+    @property
+    def agent(self) -> bool:
+        return bool(self.command)
+
+
+REGISTRY: dict[str, Tool] = {
+    t.key: t
+    for t in (
+        Tool(
+            key="claude",
+            label="Claude Code",
+            command=("claude",),
+            install="install it with: curl -fsSL https://claude.ai/install.sh | bash, then run claude once in a terminal to log in",
+            flags={
+                "ask": ("--permission-mode", "default"),
+                "edits": ("--permission-mode", "acceptEdits"),
+                "auto": ("--permission-mode", "auto"),
+                "full": ("--dangerously-skip-permissions",),
+                "config": (),
+            },
+            can=frozenset({DENY_RULES, OS_SANDBOX, REMOTE, TRUST_FILE, SLASH_FIRST, CHOSEN_ID}),
+            home_var="CLAUDE_CONFIG_DIR",
+            home_default="~/.claude",
+            logs="projects",
+            logs_setting="CLAUDE_DIR",
+            sign_in_files=(".credentials.json",),
+            sign_in_vars=("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
+        ),
+        Tool(
+            key="codex",
+            label="Codex",
+            command=("codex",),
+            install="install it as Codex's own instructions say, then run codex once in a terminal to log in",
+            flags={
+                "ask": ("-a", "on-request", "-s", "workspace-write"),
+                "edits": ("-a", "never", "-s", "workspace-write"),
+                "auto": ("-a", "never", "-s", "workspace-write"),
+                "full": ("--dangerously-bypass-approvals-and-sandbox",),
+                "config": (),
+            },
+            home_var="CODEX_HOME",
+            home_default="~/.codex",
+            logs="sessions",
+            logs_setting="CODEX_DIR",
+            sign_in_files=("auth.json",),
+        ),
+        Tool(key="shell", label="Shell", command=()),
+    )
+}
+AGENTS: tuple[str, ...] = tuple(k for k, t in REGISTRY.items() if t.agent)
+
+
+def is_agent(tool: object) -> bool:
+    """A coding tool, not a shell (nor a tool of a record this engine does not know)."""
+    return tool in AGENTS
+
+
+def can(tool: object, what: str) -> bool:
+    t = REGISTRY.get(str(tool))
+    return t is not None and what in t.can
+
+
+def labels() -> str:
+    """« Claude Code or Codex », for a sentence."""
+    names = [REGISTRY[k].label for k in AGENTS]
+    return ", ".join(names[:-1]) + " or " + names[-1]
+
+
+def home(tool: str) -> str:
+    """The home the tool is started with: its variable in the engine's environment (the sessions get the same), else its
+    own default."""
+    t = REGISTRY[tool]
+    return os.path.expanduser(os.environ.get(t.home_var, "").strip() or t.home_default)
+
+
+def logs_dir(tool: str) -> str:
+    """Where the tool keeps its logs: the setting when there is one, else inside its home (finding M53)."""
+    t = REGISTRY[tool]
+    return setting(t.logs_setting)[0] or os.path.join(home(tool), t.logs)
+
+
+def sign_in(tool: str) -> dict[str, object]:
+    """Whether a sign-in is there, from the presence of the tool's own file or of a variable's name. Nothing is opened and
+    no value is read: « seen » does not say that the vendor still accepts it."""
+    t = REGISTRY[tool]
+    if not t.agent:
+        return {"seen": None, "how": ""}
+    if any(os.path.isfile(os.path.join(home(tool), f)) for f in t.sign_in_files):
+        return {"seen": True, "how": "file"}
+    if any(name in os.environ for name in t.sign_in_vars):
+        return {"seen": True, "how": "variable"}
+    return {"seen": False, "how": ""}
+
+
+# ---------------------------------------------------------------------------------------------- Codex
+# Read in Codex's source at the tag of 0.169.0 (docs/run-loop-011.md says where).
+CODEX_PROFILE = "manager"
+CODEX_QUESTION = re.compile(r"^\s*((?:Would you like to|Do you want to) .+\?|\S.* needs your approval\.)\s*$")
+CODEX_FOOTER = re.compile(r"^\s*Press .+ to (?:confirm|submit) or .+ to cancel\s*$")
+
+
+def codex_question(screen: str) -> str:
+    """The question Codex asks, or "": its approval box ends the screen with its own footer, and its title is a line of its
+    own above. A word such as « allow » in an answer is not a question (finding M42)."""
+    lines = [x.rstrip() for x in screen.splitlines() if x.strip()]
+    if not lines or not CODEX_FOOTER.match(lines[-1]):
+        return ""
+    for line in reversed(lines[:-1]):
+        m = CODEX_QUESTION.match(line)
+        if m:
+            return m.group(1).strip()[:300]
+    return ""
+
+
+def codex_network_levels() -> frozenset[str]:
+    """The levels whose sandbox has the network (MANAGER_CODEX_NETWORK, the owner's choice; none by default)."""
+    return frozenset(x.strip() for x in setting("CODEX_NETWORK")[0].split(",") if x.strip())
+
+
+def codex_flags(level: str, access: str, writable: list[str], readable: list[str]) -> list[str]:
+    """Codex's options for a level and a file access. « readonly » is its read-only sandbox and « contained » a permission
+    profile of this launch (its folder, the system's programs, the temporary folder), at every level, full too."""
+    flags = list(REGISTRY["codex"].flags[level])
+    approval = ["-a", flags[1]] if flags[:1] == ["-a"] else ["-a", "never"]
+    network = level in codex_network_levels()
+    if access == "readonly":
+        return approval + ["-s", "read-only"]
+    if access == "contained":
+        files = {'":minimal"': '"read"', '":tmpdir"': '"write"', '":slash_tmp"': '"write"', '":workspace_roots"': '{"."="write"}'}
+        files.update({json.dumps(p): '"read"' for p in readable})
+        files.update({json.dumps(p): '"write"' for p in writable})
+        table = ", ".join(f"{k} = {v}" for k, v in files.items())
+        net = "true" if network else "false"
+        profile = f"{{ filesystem = {{ {table} }}, network = {{ enabled = {net} }} }}"
+        return approval + ["-c", f"permissions.{CODEX_PROFILE}={profile}", "-c", f'default_permissions="{CODEX_PROFILE}"']
+    if level != "full":
+        for path in writable:
+            flags += ["--add-dir", path]
+        if network and level != "config":
+            flags += ["-c", "sandbox_workspace_write.network_access=true"]
+    return flags
+
+
+def not_applied(tool: str, level: str, access: str, push: bool) -> list[str]:
+    """What the engine asks of a session and cannot hold this tool to, in sentences: kept in the session's record and
+    told to who starts it (finding M52)."""
+    if tool != "codex":
+        return []
+    out = [
+        "the engine's refusal rules (keys, tokens, .env files) are Claude Code's: Codex does not get them; what holds it is "
+        "its own sandbox and the user it runs as"
+    ]
+    if not push:
+        out.append(
+            "git push, merge and rebase are not refused to Codex by the engine: this session's git rights are not enforced"
+        )
+    if level == "full" and access == "open":
+        return out + ["level full: Codex runs with no sandbox at all"]
+    if level == "config" and access == "open":
+        return out + ["level config: the owner's own Codex settings decide"]
+    if access != "readonly":
+        if level in ("edits", "auto"):
+            out.append("edits and auto are the same for Codex: it never asks, inside its sandbox")
+        out.append(
+            "Codex keeps .git read only inside its sandbox: a commit asks at the level ask, and fails at a level that never asks"
+        )
+    if access == "readonly" or level not in codex_network_levels():
+        out.append("the network is off inside Codex's sandbox (the owner's MANAGER_CODEX_NETWORK names the levels that have it)")
+    if access == "contained":
+        out.append("contained, for Codex: its folder, the system's own programs and the temporary folder")
+    return out

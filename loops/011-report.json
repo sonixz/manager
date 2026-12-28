@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-011",
+  "summary": "manAIger 0.11.0 on a branch, not published. Each coding tool is described once (manager/tools.py). A Codex session reaches the engine's MCP server (Codex passes a server none of a session's variables: the launch now names them), gets the servers the owner names, is held by a permission profile when contained, and its record lists what does not apply to it. Stand-ins only: no real Codex session.",
+  "delivered": [
+    "manager/tools.py: one description per tool; sessions, usage and the lists follow it.",
+    "manager/servers.py and MANAGER_SERVERS_FILE: the owner's MCP servers for every tool, names only.",
+    "Codex: env_vars for the engine's server, contained as a permission profile, extra folders, MANAGER_CODEX_NETWORK per level, no update question at start.",
+    "not_applied in a session's record and in a client's start notes.",
+    "Codex's approval read from its question box, with the question as the message (M42).",
+    "Usage folders from CODEX_HOME and CLAUDE_CONFIG_DIR (M53).",
+    "GET /tools: sign_in, by presence, never opened."
+  ],
+  "changedFiles": [
+    "manager/tools.py",
+    "manager/servers.py",
+    "manager/sessions.py",
+    "manager/usage.py",
+    "manager/config.py",
+    "manager/__main__.py",
+    "manager/__init__.py",
+    "manager/panel/tree.py",
+    "pyproject.toml",
+    ".env.example",
+    "tests/python/test_tools.py",
+    "README.md",
+    "STATUS.md",
+    "BACKLOG.md",
+    "docs/run-loop-011.md",
+    "devlog/loop-011.html",
+    "devlog/index.html",
+    "loops/011-mission.md",
+    "loops/011-report.json"
+  ],
+  "decisions": [
+    "Proposed: contained wins over full for Codex, as readonly already did; before, a contained Codex session at full had no sandbox.",
+    "Proposed: a servers' file with one wrong entry gives none of its servers, and the record says why.",
+    "Proposed: Codex's hooks are not used: untrusted they open a question at start, and the option that skips it trusts a repository's hooks too.",
+    "Proposed: the network in Codex's sandbox stays off until the owner names a level."
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest, all 240 tests in isolated groups (Python 3.12.3, no network, empty environment, without Textual)",
+      "result": "passed",
+      "notes": "240 run, all passed, 30 skipped, on the final tree. In an earlier full run test_codex_notify_and_terminal_activity failed: a comparison on the wall clock, known since Loop 003, not fixed here; repeated 20 times it failed 3 times on 0.10.0 and once on this loop."
+    },
+    {
+      "command": "uvx ruff check manager tests; uvx mypy manager",
+      "result": "passed",
+      "notes": "clean"
+    },
+    {
+      "command": "manager serve with stand-ins (docs/run-loop-011.md)",
+      "result": "passed",
+      "notes": "stand-in codex and claude, real tmux, no network"
+    },
+    {
+      "command": "python3 -I tools/check_public.py",
+      "result": "passed",
+      "notes": "nothing found, on a copy without the worktree's .git file"
+    },
+    {
+      "command": "the same suite with Textual 8.2.8",
+      "result": "passed",
+      "notes": "240 run, all passed, 7 skipped"
+    },
+    {
+      "command": "a real Codex session",
+      "result": "not_run",
+      "notes": "needs the owner's sign-in and spends it"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "Try the contained profile, the MCP servers and a commit with the real Codex: the owner's go.",
+    "The owner's choices: may Codex write .git inside its sandbox, and the levels with the network.",
+    "The timing test on the wall clock.",
+    "Gemini CLI, OpenCode, Antigravity CLI: the next loops."
+  ],
+  "reportedAt": "2026-12-28"
+}

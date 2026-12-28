@@ -60,6 +60,7 @@ def run_serve(cfg: config.Config) -> int:
     sessions.github = GitHub(cfg.gh)   # Loop 006: the owner's GitHub CLI, never its token
     sessions.secretgate.command = cfg.secrets_command   # Loop 008: the provider of secrets, by name
     sessions.trust_file = cfg.tool_state_file if cfg.tool_trust else ""   # Loop 010 (M32)
+    sessions.servers_file = cfg.servers_file   # Loop 011: the MCP servers the owner names for his sessions
     try:
         srv = serve(sessions, load_token(cfg.home), cfg.port)
     except OSError as e:
@@ -181,6 +182,7 @@ def run_config(cfg: config.Config) -> int:
     print(f"gh={cfg.gh}")
     print(f"secrets_command={cfg.secrets_command or '(none)'}")
     print(f"tool_trust={'on' if cfg.tool_trust else 'off'}\ntool_state_file={cfg.tool_state_file}")
+    print(f"codex_network={cfg.codex_network or '(none)'}\nservers_file={cfg.servers_file or '(none)'}")
     return 0
 
 

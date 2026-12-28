@@ -11,6 +11,7 @@ import uuid
 import subprocess
 import shutil
 
+from . import servers, tools
 from .gh import GitHub
 from .mcp_clients import McpClients, _sha, mask, place_name
 from .secretgate import SecretGate, clean_names
@@ -21,18 +22,10 @@ from .store import Store
 from .tmux import CONF, PREFIX, Tmux
 from .tokens import SessionTokens
 
-# What each tool runs. The user's own installed CLI, with their own login and config: never a token of ours.
-TOOLS = {
-    "claude": {"label": "Claude Code", "command": ["claude"]},
-    "codex": {"label": "Codex", "command": ["codex"]},
-    "shell": {"label": "Shell", "command": []},
-}
-# Loop 002a: how to get a tool's program, said when it is not found. The engine never installs anything.
-INSTALL = {
-    "claude": "install it with: curl -fsSL https://claude.ai/install.sh | bash, then run claude once in a terminal "
-              "to log in",
-    "codex": "install it as Codex's own instructions say, then run codex once in a terminal to log in",
-}
+# What each tool runs: the user's own installed CLI, with their own login and config, never a token of ours. Loop 011: each
+# is described once, in tools.py; these are the shapes the engine and its callers read.
+TOOLS = {k: {"label": t.label, "command": list(t.command)} for k, t in tools.REGISTRY.items()}
+INSTALL = {k: t.install for k, t in tools.REGISTRY.items() if t.install}
 # Looked in after the PATH: Claude Code's installer puts its program there, and a fresh login adds the folder to the
 # PATH only if it existed already (so the engine of a shell opened before the install would not see it).
 EXTRA_BIN = ("~/.local/bin",)
@@ -64,7 +57,8 @@ def tools_status() -> dict:
     out = {}
     for key, t in TOOLS.items():
         out[key] = {"label": t["label"], "program": (t["command"] or ["(the default shell)"])[0],
-                    "installed": find_program(key) is not None, "install": INSTALL.get(key, "")}
+                    "installed": find_program(key) is not None, "install": INSTALL.get(key, ""),
+                    "sign_in": tools.sign_in(key)}   # Loop 011: seen or not, never opened
     return out
 
 
@@ -95,6 +89,8 @@ def host_path(path: str) -> str:
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook.py")
 SECRET_LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "secret_launch.py")   # Loop 008
 AGENTS_MCP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_agents.py")
+# Loop 011: what the engine's MCP server reads in its environment, by name (Codex passes a server no other variable)
+SESSION_VARS = ["MANAGER_SESSION", "MANAGER_SESSION_TOKEN", "MANAGER_PORT", "MANAGER_HOME"]
 CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop",
                  "SubagentStop", "PreCompact", "SessionEnd"]
 SHELLS = {"bash", "zsh", "fish", "sh", "dash", "pwsh", "nu"}
@@ -116,13 +112,7 @@ LEVELS = ["ask", "edits", "auto", "full"]
 # « config » (Loop 27): manager passes no level option, so the owner's own Claude Code or Codex settings decide;
 # only for a session the owner starts (an agent's child gets a known level)
 OWNER_LEVELS = LEVELS + ["config"]
-LEVEL_FLAGS = {
-    "claude": {"ask": ["--permission-mode", "default"], "edits": ["--permission-mode", "acceptEdits"],
-               "auto": ["--permission-mode", "auto"], "full": ["--dangerously-skip-permissions"], "config": []},
-    "codex": {"ask": ["-a", "on-request", "-s", "workspace-write"], "edits": ["-a", "never", "-s", "workspace-write"],
-              "auto": ["-a", "never", "-s", "workspace-write"], "full": ["--dangerously-bypass-approvals-and-sandbox"],
-              "config": []},
-}
+LEVEL_FLAGS = {k: {lv: list(f) for lv, f in tools.REGISTRY[k].flags.items()} for k in tools.AGENTS}
 APPLY_WHEN = ("now", "turn", "next")
 # Loop 29: file access, from the least to the most restricted. Claude Code's own keys do it (v2.1.314+): its file tools
 # refuse reads and writes outside its working directories; « readonly » also refuses edits inside. Shell commands are not
@@ -187,6 +177,7 @@ class Sessions:
         self.provisioner = Provisioner(self)   # a client's new repository, in recorded steps
         self.secretgate = SecretGate(store.path)   # Loop 008: secrets by name (MANAGER_SECRETS_COMMAND, set by __main__)
         self.trust_file = ""   # Loop 010 (M32): the tool's state file, set by __main__ when MANAGER_TOOL_TRUST is on
+        self.servers_file = ""   # Loop 011: MANAGER_SERVERS_FILE, set by __main__
         self._trusted: dict[str, str] = {}   # session id -> what the trust record did at its start
 
     # ---------------------------------------------------------------- launching
@@ -273,7 +264,7 @@ class Sessions:
                         "lowered": [], "children": {}}
         if git_push is None and git_merge is None:
             return self.set_level(sid, level or rec.get("level") or "auto", when)
-        if rec["tool"] != "claude":
+        if not tools.can(rec["tool"], tools.DENY_RULES):
             raise ValueError("git rights are Claude Code deny rules; Codex and shells have none")
         before = self.git_rights(rec)
         self.store.update(sid, **{f"git_{k}": ("on" if v else "off") for k, v in (("push", git_push), ("merge", git_merge))
@@ -286,7 +277,7 @@ class Sessions:
                 "applied": self._apply_level(sid, when), "lowered": [], "children": {}}
 
     def _set_os_sandbox(self, rec: dict, on: bool) -> None:
-        if rec["tool"] != "claude":
+        if not tools.can(rec["tool"], tools.OS_SANDBOX):
             raise ValueError("this sandbox is Claude Code's (Codex has its own)")
         if not on and rec.get("parent") and (self.store.get(rec["parent"]) or {}).get("os_sandbox"):
             raise ValueError("its parent is contained by the system: it stays contained too")
@@ -294,14 +285,14 @@ class Sessions:
         self.store.update(rec["id"], os_sandbox=int(on))
         if on:
             for d in self.descendants(rec["id"]):
-                if not d.get("os_sandbox") and d["tool"] == "claude":
+                if not d.get("os_sandbox") and tools.can(d["tool"], tools.OS_SANDBOX):
                     self.store.update(d["id"], os_sandbox=1)
                     self._apply_level(d["id"], "turn")
         self._log(rec["id"], {"os_sandbox": [bool(rec.get("os_sandbox")), on]})
 
     def _set_access(self, rec: dict, access: str, extra_dirs: list | None) -> None:
         """Loop 29: its file access and extra folders. Never less restricted than its parent; its children follow."""
-        if rec["tool"] not in ("claude", "codex"):
+        if not tools.is_agent(rec["tool"]):
             raise ValueError("a shell has no file access setting")
         sid, old = rec["id"], self.access_of(rec)
         new = self.access_for(access or old, rec.get("parent", ""))
@@ -324,7 +315,7 @@ class Sessions:
         rec = self.store.get(sid)
         if not rec:
             raise ValueError("no such session")
-        if rec["tool"] not in ("claude", "codex"):
+        if not tools.is_agent(rec["tool"]):
             raise ValueError("a shell has no permission level")
         if level not in OWNER_LEVELS:
             raise ValueError("level must be one of " + ", ".join(OWNER_LEVELS))
@@ -559,10 +550,13 @@ class Sessions:
             self.store.touch_conversation(rec["id"], "claude", new_id)
             return base + ["--session-id", new_id]
         if rec["tool"] == "codex":
-            flags = LEVEL_FLAGS["codex"][rec.get("level") or "auto"]
-            if self.access_of(rec) == "readonly":   # Codex's own read-only sandbox, whatever its level
-                flags = ["-a", flags[1] if flags[:1] == ["-a"] else "never", "-s", "read-only"]
-            notify = ["-c", "notify=" + json.dumps(hook + ["codex"])] + flags + self._codex_mcp(rec)
+            dirs = self.extra_dirs(rec)
+            readable = [d["path"] for d in dirs if not d["write"]]
+            if rec.get("worktree") and rec.get("base_repo"):   # a worktree's git folder is the main repository's
+                readable.append(os.path.join(os.path.abspath(rec["base_repo"]), ".git"))
+            flags = tools.codex_flags(rec.get("level") or "auto", self.access_of(rec), [d["path"] for d in dirs if d["write"]], readable)
+            # Loop 011: no « update available » question at start (options of this launch only, as the rest)
+            notify = ["-c", "notify=" + json.dumps(hook + ["codex"])] + flags + ["-c", "check_for_update_on_startup=false"] + self._codex_mcp(rec)
             if rec.get("model"):
                 notify += ["-m", rec["model"]]
             if mode == "resume":  # without a known id Codex shows its own picker
@@ -574,12 +568,24 @@ class Sessions:
 
     # ---------------------------------------------------------------- the agents' MCP server (Loop 6C)
     def _servers(self, rec: dict) -> dict:
-        """The MCP servers an agent session gets: manager itself (6C) and, Loop 005, the memory with its own access."""
-        out = {}
-        out["manager"] = {"type": "stdio", "command": sys.executable or "python3", "args": [AGENTS_MCP]}
+        """The MCP servers an agent session gets: manager itself (6C), Loop 005, the memory with its own access, and,
+        Loop 011, those the owner names for his sessions (MANAGER_SERVERS_FILE), whatever the tool."""
+        out = dict(self.owner_servers()[0])
+        out["manager"] = {"type": "stdio", "command": sys.executable or "python3", "args": [AGENTS_MCP], "env_vars": SESSION_VARS}
         if self._ensure_memory(rec) and self.memory:
             out[self.memory.name] = self.memory.server(rec["id"])
         return out
+
+    def owner_servers(self) -> tuple[dict, str]:
+        return servers.load(self.servers_file, ("manager", self.memory.name if self.memory else "memory"))
+
+    def not_applied(self, rec: dict) -> list[str]:
+        """Loop 011 (M52): what this session does not get or is not held to, in sentences, kept in its record."""
+        if not tools.is_agent(rec["tool"]):
+            return []
+        why = self.owner_servers()[1]
+        return tools.not_applied(rec["tool"], rec.get("level") or "auto", self.access_of(rec), self.git_rights(rec)["push"]) + \
+            ([why] if why else [])
 
     # ---------------------------------------------------------------- Loop 005: each session's own memory access
     def memory_label(self, rec: dict) -> str:
@@ -601,7 +607,7 @@ class Sessions:
     def _ensure_memory(self, rec: dict) -> bool:
         """At each launch of a Claude Code or Codex session: its own access, kept if it has one, made if not. On a
         failure the session starts without the memory and its record says why. True when it has one."""
-        if not rec.get("id") or rec.get("tool") not in ("claude", "codex"):
+        if not rec.get("id") or not tools.is_agent(rec.get("tool")):
             return False
         r = self.store.get(rec["id"]) or rec
         if not self.memory:
@@ -644,18 +650,11 @@ class Sessions:
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, "mcp.json")
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"mcpServers": self._servers(rec)}, f)
+            json.dump({"mcpServers": {k: servers.for_claude(v) for k, v in self._servers(rec).items()}}, f)
         return ["--mcp-config", path]
 
     def _codex_mcp(self, rec: dict) -> list[str]:
-        out = []
-        for k, v in self._servers(rec).items():
-            if v.get("type") == "http":   # Codex reaches a Streamable HTTP server by its url (codex mcp add --url)
-                out += ["-c", f"mcp_servers.{k}.url=" + json.dumps(v["url"])]
-            else:
-                out += ["-c", f"mcp_servers.{k}.command=" + json.dumps(v["command"]),
-                        "-c", f"mcp_servers.{k}.args=" + json.dumps(v["args"])]
-        return out
+        return [x for k, v in self._servers(rec).items() for x in servers.for_codex(k, v)]
 
     port = 8730  # the engine's API port, for the agents' MCP server (set by __main__)
     client_max_running = 2   # Loop 004: MANAGER_CLIENT_MAX_RUNNING (0: no limit), set by __main__
@@ -783,25 +782,25 @@ class Sessions:
         rec = self.store.get(rec["id"])
         if remote is None:  # not said: a child follows its parent (the orchestrator's children too), else no
             remote = bool(parent and (self.store.get(parent) or {}).get("remote_control"))
-        if remote and tool == "claude":
+        if remote and tools.can(tool, tools.REMOTE):
             self.store.update(rec["id"], remote_control=1)
             rec = self.store.get(rec["id"])
         cmd = self.command_for(rec)
-        if brief and tool in ("claude", "codex"):
+        if brief and tools.is_agent(tool):
             last = self.store.summaries(cwd=cwd)
             if last:  # the first message: read the latest summary of this folder (a small prompt, owner-approved)
                 cmd = cmd + [BRIEF_PROMPT.format(path=last[0]["path"])]
         first = (first or "").strip()
-        if first and tool in ("claude", "codex"):
+        if first and tools.is_agent(tool):
             # Loop 49a: its first message, given by the owner (an MCP server's prompt, like /mcp__loop0__start "idea").
             # It takes the place of the brief: a slash command must be the message's beginning.
             if len(first) > 4000 or "\x00" in first:
                 raise ValueError("a first message of at most 4000 characters")
             cmd = cmd[:-1] if (cmd and cmd[-1].startswith("Context from earlier sessions")) else cmd
-            if not (tool == "claude" and first.startswith("/")):
+            if not (tools.can(tool, tools.SLASH_FIRST) and first.startswith("/")):
                 cmd = cmd + [first]
         cmd = self._with_secrets(rec["id"], cmd, values)
-        if tool == "claude":   # Loop 010, finding M32: a folder the engine made, recorded as trusted before it starts
+        if tools.can(tool, tools.TRUST_FILE):   # Loop 010, finding M32: a folder the engine made, recorded as trusted before it starts
             self._trusted[rec["id"]] = self.record_trust(cwd, wt, base)
         try:
             self.tmux.new_session(self.tmux_name(rec["id"]), cwd, cmd,
@@ -811,7 +810,7 @@ class Sessions:
             self._memory_revoke(rec["id"])
             self.store.delete(rec["id"])
             raise
-        if first and tool == "claude" and first.startswith("/"):
+        if first and tools.can(tool, tools.SLASH_FIRST) and first.startswith("/"):
             threading.Thread(target=self._first_when_ready, args=(rec["id"], first), daemon=True).start()
         return self.get(rec["id"])
 
@@ -928,6 +927,7 @@ class Sessions:
                 "exit_status": exit_status,
                 "stopped": self._stopped_info(rec, state),
                 "memory": self.memory_of(rec),
+                "not_applied": self.not_applied(rec),   # Loop 011
                 "repo": self._repo_brief(rec.get("repo_id") or ""),
                 "tmux": self.tmux_name(rec["id"]), "attached": bool(t and t.attached),
                 "command": t.pane_command if t else ""}
@@ -946,7 +946,7 @@ class Sessions:
             if snap["screens"] is None:
                 recs, live = snap["recs"], snap["live"]
                 snap["screens"] = self.tmux.screens([n for n, t in live.items() if not t.pane_dead
-                                                     and (recs.get(n[len(PREFIX):]) or {}).get("tool") in ("claude", "codex")])
+                                                     and tools.is_agent((recs.get(n[len(PREFIX):]) or {}).get("tool"))])
             if name in snap["screens"]:
                 return snap["screens"][name]
         try:
@@ -989,9 +989,9 @@ class Sessions:
         if rec["tool"] == "codex":
             if busy and not (hs.get("state") == "done" and hs.get("time", 0) >= t.activity - 0.5):
                 return "working", ""
-            tail = "\n".join(self.tmux.capture(self.tmux_name(rec["id"]), 12).splitlines()[-12:]) if t else ""
-            if APPROVAL_HINTS.search(tail):
-                return "approval", ""
+            asked = tools.codex_question(self._screen(rec)) if t else ""   # Loop 011 (M42): its box, not a word anywhere
+            if asked:
+                return "approval", asked
             if hs.get("state") == "done":
                 return "done", str(hs.get("message", ""))
             return "idle", ""
@@ -1212,7 +1212,7 @@ class Sessions:
                        "how": self.GIT_HOW, "publishing": self.PUBLISHING},
                "places": sorted(self.client_places(client)), "repos": [r["name"] for r in self.client_repos(client)],
                "secrets": list(p.get("secrets") or []),   # Loop 008: names only; start_session asks among them
-               "tools": ["claude", "codex"]}
+               "tools": list(tools.AGENTS)}
         notes = [client["cap_note"]] if client.get("cap_note") else []
         if "full" in levels and self.runs_as_root():
             notes.append("the engine runs as root: Claude Code refuses full there, so a Claude Code session gets auto")
@@ -1284,7 +1284,7 @@ class Sessions:
         if client["level"] != "drive":
             raise PermissionError("this client may only read (level read): the owner raises it to drive")
         tool = str(a.get("tool") or "claude")
-        if tool not in ("claude", "codex"):
+        if not tools.is_agent(tool):
             raise ValueError("a client starts Claude Code (claude) or Codex (codex), never a shell")
         if any(k in a for k in ("cwd", "path", "folder")):
             raise PermissionError("no folder from a client: name one of your places (my_profile lists them)")
@@ -1338,7 +1338,7 @@ class Sessions:
         sandbox = bool(p.get("sandbox")) or bool(a.get("sandbox"))
         if a.get("sandbox") is False and p.get("sandbox"):
             notes.append("sandbox: your profile always has it")
-        if sandbox and tool != "claude":
+        if sandbox and not tools.can(tool, tools.OS_SANDBOX):
             raise ValueError("the sandbox is Claude Code's own: start claude (your profile asks it)" if p.get("sandbox")
                              else "the sandbox is Claude Code's own: Codex has its own, drop sandbox")
         if sandbox:
@@ -1346,7 +1346,7 @@ class Sessions:
         remote = bool(p.get("remote", False)) and bool(a.get("remote", True))
         if a.get("remote") and not p.get("remote", False):
             notes.append("remote: Remote Control is not on for this client (the owner turns it on in its profile)")
-        if remote and tool != "claude":
+        if remote and not tools.can(tool, tools.REMOTE):
             remote = False
         first = self.client_text(a["prompt"]) if str(a.get("prompt") or "").strip() else ""
         with self._client_lock:
@@ -1527,6 +1527,7 @@ class Sessions:
                 notes.append("this session may not push (the owner's MANAGER_CLIENT_GIT, or his setting for it)")
         if d["tool"] == "claude" and d.get("access") == "contained":
             notes.append(self.CONTAINED_ASKS)
+        notes += d["not_applied"]   # Loop 011
         trust = self._trusted.get(sid)
         if trust and trust not in ("off", "not a folder the engine made"):
             notes.append("the tool's trust for this folder: " + trust)
@@ -1703,7 +1704,7 @@ class Sessions:
         if d["tool"] == "shell":
             raise ValueError("a shell has no conversation to fork")
         conv = conversation or self.last_conversation(sid)
-        if not conv and d["tool"] == "claude":
+        if not conv and tools.can(d["tool"], tools.CHOSEN_ID):
             raise ValueError("no conversation recorded yet for this session")
         rec = self.store.add((name or d["name"] + " (fork)").strip()[:60], d["tool"], d["cwd"], d["grp"], parent=sid)
         if (self.store.get(sid) or {}).get("memory") == "off":   # Loop 005: a fork follows the session it copies

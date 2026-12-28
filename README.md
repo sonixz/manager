@@ -292,6 +292,32 @@ program decides how it reaches its vault: the engine holds no credential for it.
   started by an agent, and a fork, get none. What a client reads is masked with every value given since the engine
   started (their digests, in memory).
 
+## Servers you name for your sessions
+
+`MANAGER_SERVERS_FILE` names one JSON file; its MCP servers are given to every Claude Code or Codex session at its launch,
+beside the engine's own and the memory:
+
+```json
+{"mcpServers": {"docs":   {"url": "https://example.org/mcp"},
+                "issues": {"url": "https://example.org/issues", "bearer_env": "ISSUES_TOKEN"},
+                "files":  {"command": "/usr/bin/files-mcp", "args": ["--read"], "env_vars": ["FILES_ROOT"]}}}
+```
+
+It holds names, never a value: `env` and `headers` are refused, as is a word that looks like a key. The tool reads the
+variable you name from the session's environment (see [Secrets](#secrets-given-to-a-session)). The file is read again when
+it changes. One wrong entry and no session gets any of them: `not_applied`, in the session's record, says why.
+
+## What a tool is not held to
+
+Claude Code and Codex do not take the same rules. `not_applied`, in a session's record and in the answer to a client's
+start, says in sentences what does not apply to that session. For Codex: the engine's refusal rules and git rights are not
+enforced; `edits` and `auto` are the same; `.git` is read only inside its sandbox, so a commit asks (`ask`) or fails (`edits`,
+`auto`); its network is off unless `MANAGER_CODEX_NETWORK` names the level. `contained` gives Codex a permission profile of
+that launch, at every level, `full` too: this was read in Codex 0.169.0's source and has not been run with the real program.
+
+`GET /tools` says for each tool whether a sign-in is there (`sign_in`), from the presence of its file or the name of its
+variable. Nothing is opened, and « seen » does not say that the sign-in still works.
+
 ## First steps on a fresh machine
 
 You need Linux or WSL (Ubuntu here), Python 3.10 or newer with its `venv` module, tmux and git.
@@ -503,7 +529,9 @@ Environment variables only, all optional, checked at start. [`.env.example`](.en
 | `MANAGER_HOME` | `$XDG_DATA_HOME/manaiger` or `~/.local/share/manaiger` | data folder: token, database, per-session files |
 | `MANAGER_TMUX_SOCKET` | `manaiger` | the private tmux server's socket name (`tmux -L <name>`) |
 | `MANAGER_HOST_SAMPLE` | `30` | seconds between two readings of memory and processor; `0` or `off` stops them |
-| `MANAGER_CLAUDE_DIR`, `MANAGER_CODEX_DIR` | the tools' own log folders | where token usage is read |
+| `MANAGER_CLAUDE_DIR`, `MANAGER_CODEX_DIR` | `projects` in `$CLAUDE_CONFIG_DIR` (else `~/.claude`), `sessions` in `$CODEX_HOME` (else `~/.codex`) | where token usage is read |
+| `MANAGER_CODEX_NETWORK` | empty (none) | the levels (`ask`, `edits`, `auto`, separated by commas) at which Codex's own sandbox has the network |
+| `MANAGER_SERVERS_FILE` | empty (none) | an absolute path: the MCP servers given to every session at its launch, whatever the tool; see [Servers](#servers-you-name-for-your-sessions) |
 | `MANAGER_CLIENT_MAX_RUNNING` | `2` | sessions a client from outside may have running at once, its own and those started under them; `0`: no limit |
 | `MANAGER_SECRETS_COMMAND` | empty (no secrets) | an absolute path: the program that gives a session's secrets by name; see [Secrets](#secrets-given-to-a-session) |
 | `MANAGER_TOOL_TRUST` | `on` | before Claude Code starts in a clone a provisioning made in your roots, or a worktree the engine made beside it, that folder is recorded as trusted in the tool's state file; `off`: never |
