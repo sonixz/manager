@@ -2,7 +2,7 @@
   "schemaVersion": "loop0.report/1",
   "projectId": "manager",
   "loopId": "loop-012",
-  "summary": "manAIger 0.12.0 on a branch, not published. Gemini CLI is a session in tmux like Claude Code and Codex: a home for each session, the engine's rules as a policy file, states from its own hooks, first message, resume, usage. Read in the package of 0.74.1 and tested with a stand-in: no real Gemini CLI session.",
+  "summary": "manAIger 0.12.0 on a branch, not published. Gemini CLI is a session in tmux like Claude Code and Codex: a home for each session, the engine's rules as a policy file, states from its own hooks, first message, resume, usage. The real 0.74.1, started by the engine with the network cut, loads its files and calls its start hook; a turn was tested with a stand-in only: no sign-in, no key, no prompt.",
   "delivered": [
     "manager/gemini.py: the session's settings, policy file, ignore file and conversations.",
     "The tool in the registry, the MCP lists, the panel and the doctor.",
@@ -39,19 +39,19 @@
   "decisions": [
     "Proposed: a home for each session, since the tool ignores the per-launch settings file unless root owns it.",
     "Proposed: auto is the same as edits for this tool, and the record says so.",
-    "Proposed: folder trust is skipped only in a folder the engine made.",
+    "Proposed: folder trust is skipped only in a folder the engine made. The record says that the repository's own settings and hooks then apply.",
     "Proposed: the person's GEMINI.md is linked; their other Gemini settings are not carried, they may hold values."
   ],
   "tests": [
     {
-      "command": "python3 -m unittest, all 252 tests in isolated groups (Python 3.12.3, no network, empty environment, without Textual)",
+      "command": "python3 -m unittest, all 254 tests in isolated groups (Python 3.12.3, no network, empty environment, without Textual)",
       "result": "passed",
-      "notes": "252 run, all passed, 30 skipped."
+      "notes": "254 run, all passed, 30 skipped."
     },
     {
-      "command": "the same with Textual 8.2.8, 5 groups at a time",
-      "result": "failed",
-      "notes": "252 run, 1 failed, 7 skipped: test_two_panes, a narrow terminal, a timing test (5 failures in 12 on 0.10.0, 5 in 12 on Loop 011). In the run before, at 10 groups on a loaded machine, test_tree and test_host_history failed once each; repeated 12 times: 6 and 0 failures on 0.10.0, 1 and 0 here."
+      "command": "the same with Textual 8.2.8, 6 groups at a time",
+      "result": "passed",
+      "notes": "254 run, all passed, 7 skipped. The panel's timing tests fail now and then: the narrow terminal one failed 5 times in 12 on 0.10.0."
     },
     {
       "command": "uvx ruff check manager tests; uvx mypy manager",
@@ -64,13 +64,18 @@
       "notes": "on a copy of the tracked files"
     },
     {
-      "command": "A real Gemini CLI session: policy file accepted, hooks, trust question, servers",
+      "command": "the real Gemini CLI 0.74.1 started by the engine, loopback only, no key, nothing typed (docs/run-loop-012.md)",
+      "result": "passed",
+      "notes": "Policy file loaded without a message, and an error shown for a rule in the first version's form; start hook received; the engine's MCP server connected (gemini mcp list); trust and sign-in questions read as waiting."
+    },
+    {
+      "command": "A turn with the real Gemini CLI: the other hooks, a refusal, resume, usage",
       "result": "not_run",
-      "notes": "It needs a sign-in or a key: the owner's. The real program was run for its version and help only."
+      "notes": "It needs a sign-in or a key: the owner's."
     }
   ],
   "remainingWork": [
-    "A first real Gemini CLI session: the owner's go, and the account (an API key by its name, or Vertex AI).",
+    "A first real turn with Gemini CLI: the owner's go, and the account (an API key by its name, or Vertex AI).",
     "An archived session's Gemini home stays in the data folder.",
     "The panel's timing tests fail now and then on a loaded machine, before this loop too."
   ],

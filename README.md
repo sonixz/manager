@@ -326,7 +326,10 @@ folders you say you trust are kept for all sessions.
 
 Give it its key by name: `GEMINI_API_KEY` among the session's [secrets](#secrets-given-to-a-session), or Vertex AI's variables.
 Without one it opens on its sign-in question. A conversation can be resumed; a copy of one cannot be continued (`fork` says so).
-This was built from the code of 0.74.1 and tested with a stand-in: [docs/run-loop-012.md](docs/run-loop-012.md).
+In a folder the engine made and trusts, the repository's own `.gemini/settings.json` and its hooks apply too; only the policy file
+stays above them.
+
+This was built from the code of 0.74.1; the real program loads the engine's files, and a turn was tested with a stand-in only: [docs/run-loop-012.md](docs/run-loop-012.md).
 
 `GET /tools` says for each tool whether a sign-in is there (`sign_in`), from the presence of its file or the name of its
 variable. Nothing is opened, and « seen » does not say that the sign-in still works. A key given to sessions by

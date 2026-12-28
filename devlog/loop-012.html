@@ -57,22 +57,20 @@ never a value.</li>
 <p>The first plan was a settings file per launch, by a variable the tool documents. The tool ignores that file unless root owns
 it: it is the administrator's. So each session has its own home instead.</p>
 <p>The first refusal patterns looked right and matched. The tool would have dropped every one: it refuses a pattern where a group is
-followed by a repeat sign. They were written again, and a test now makes the tool's own check.</p>
+followed by a repeat sign. They were written again, and a test now makes the tool's own check. The real tool
+then loaded the file without a word, and complained on its screen when one rule of the first form was put back.</p>
 
 <h2>Real, and stand-in</h2>
 <div class="wrap"><table>
 <tr><th>What</th><th>How</th></tr>
-<tr><td>Gemini CLI 0.74.1's version and help</td><td>real program, no network, empty home</td></tr>
+<tr><td>The policy file, the settings, the start hook, the engine's MCP server, the first questions</td><td>real program 0.74.1, network cut, no key</td></tr>
 <tr><td>What it does with its options and files</td><td>read in its package</td></tr>
 <tr><td>Sessions, servers, states, resume</td><td>a stand-in, in a real tmux</td></tr>
-<tr><td>A real Gemini CLI session</td><td>not run</td></tr>
+<tr><td>A turn with the real Gemini CLI</td><td>not run</td></tr>
 </table></div>
 
 <h2>Tests</h2>
-<p>252, offline, 11 new. On Python 3.12.3 without the panel's library: all passed, 30 skipped. With it (Textual 8.2.8): 1 failed, 7 skipped,
-the panel's narrow terminal test, a timing one: repeated 12 times on Loop 011 it failed 5 times on 0.10.0 and 5 there. Two others
-failed once in a run on a loaded machine (<code>test_tree</code>, <code>test_host_history</code>); repeated 12 times, 6 and 0 failures on 0.10.0, 1 and
-0 here. The run is in <a href="../docs/run-loop-012.md">docs/run-loop-012.md</a>.</p>
+<p>254, offline, 13 new. Without the panel's library: all passed, 30 skipped. With it: all passed, 7 skipped. The run is in <a href="../docs/run-loop-012.md">docs/run-loop-012.md</a>.</p>
 
 <h2>Left to the owner</h2>
 <ul>

@@ -53,22 +53,22 @@ stand-ins only: no real `gh`, no real key, no GitHub.
 ## Verified in Loop 012
 
 Gemini CLI is a tool of the engine (`manager/gemini.py`, version 0.12.0). The run is [docs/run-loop-012.md](docs/run-loop-012.md);
-the tests are in `tests/python/test_gemini.py`. **A stand-in only: no real Gemini CLI session**, no sign-in, no model call. What it
-does was read in the package of 0.74.1.
+the tests are in `tests/python/test_gemini.py`. **The real 0.74.1 was started by the engine with the network cut, up to its first
+question**: no sign-in, no key, no prompt. A turn was only seen with a stand-in.
 
 | What | How it was verified |
 |---|---|
 | A session starts with its level, its first message and a home of its own; the engine's MCP server answers in its name | a stand-in that hides from its servers the variables the tool hides, in tmux |
 | No value in the settings, the policy or the ignore file; folder 0700, files 0600 | the test looks for the session's token in them |
-| The refusal paths, git rights, read only and locked folders as a policy; the tool would drop none of the patterns | tests, with the tool's own check of a pattern; **not with the real tool** |
+| The refusal paths, git rights, read only and locked folders as a policy; the tool would drop none of the patterns | tests; **the real tool loads the file without a word**, and complains on screen of a rule in the first version's form |
+| Its two questions before a turn (trust, sign-in) read as « waits », with the question; the start hook; the engine's MCP server | the real tool |
 | States from its hooks, an approval with its question; Enter 0.15 s after the text | stand-in, in tmux |
 | Resume on the same conversation; a fork refused before any record is made | stand-in |
 | Usage: the last record of each answer, the cache apart | a conversation file written from its source |
 
-Tests: 252, offline (11 new). On Python 3.12.3 without the panel's library: all passed, 30 skipped. With it (Textual 8.2.8): 1 failed, 7 skipped,
-the panel's narrow terminal test, a timing one: repeated 12 times on Loop 011 it failed 5 times on 0.10.0 and 5 there. Two others
-failed once in a run on a loaded machine (`test_tree`, `test_host_history`); repeated 12 times, 6 and 0 failures on 0.10.0, 1 and
-0 here. Ruff, mypy and the public check: clean.
+Tests: 254, offline (13 new). On Python 3.12.3 without the panel's library: all passed, 30 skipped. With it (Textual 8.2.8):
+all passed, 7 skipped. The panel's timing tests fail now and then on a loaded machine: the narrow terminal one failed 5 times
+in 12 on 0.10.0. Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 011
 

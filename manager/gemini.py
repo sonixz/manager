@@ -24,6 +24,18 @@ FILE_TOOLS = ["read_file", "write_file", "replace", "list_directory", "glob", "g
 EDIT_TOOLS = ["write_file", "replace"]
 
 
+# Its questions before any turn, as 0.74.1 shows them (seen with the real program)
+START_QUESTIONS = ("Do you trust the files in this folder?", "How would you like to authenticate for this project?")
+
+
+def start_question(screen: str) -> str:
+    """The question it waits on at the end of the screen, or nothing. A box it was drawn in is still open under it."""
+    lines = [x.strip(" \u2502") for x in screen.rstrip().splitlines()]
+    if not lines or "\u2570" not in lines[-1]:
+        return ""
+    return next((q for q in START_QUESTIONS if q in lines), "")
+
+
 def session_home(home: str, sid: str) -> str:
     return os.path.join(home, "sessions", sid, "gemini")
 

@@ -137,6 +137,13 @@ class WordsTest(unittest.TestCase):
         self.assertEqual(hook.state_for("gemini", asked), ("approval", "Tool X", "s"))
         self.assertEqual(hook.state_for("gemini", {**asked, "notification_type": "Other"})[0], "")
 
+    def test_its_questions_before_a_turn(self):
+        trust = "\n".join(["╭────╮", "│ Do you trust the files in this folder?   │", "│ ● 1. Trust folder (w)  │", "╰────╯", ""])
+        self.assertEqual(gemini.start_question(trust), "Do you trust the files in this folder?")
+        self.assertEqual(gemini.start_question(trust + "\n> an answer after it"), "")
+        self.assertEqual(gemini.start_question("│ it asked: Do you trust the files in this folder? then went on │\n╰──╯"), "")
+        self.assertEqual(gemini.start_question(""), "")
+
     def test_a_key_is_a_name_and_chooses_the_sign_in(self):
         web = {"type": "http", "url": "https://x.example/mcp", "bearer_env": "X_TOKEN"}
         self.assertEqual(gemini.for_gemini(web), {"httpUrl": web["url"], "headers": {"Authorization": "Bearer ${X_TOKEN}"}})
@@ -260,6 +267,16 @@ class GeminiSessionTest(unittest.TestCase):
         self.assertEqual(args[args.index("--resume") + 1], conversation)
         self.assertNotIn("--session-id", args)
         self.assertFalse([a for a in args if a.startswith("--prompt")])
+
+    def test_a_folder_the_engine_made_is_trusted_and_the_record_says_what_that_opens(self):
+        self.s.trust_file, self.s.engine_made = self.tmp + "/none.json", lambda *a: True
+        d = self.s.create("Gem", "gemini", self.tmp + "/work")
+        self.assertIn("--skip-trust", self.seen(d["id"])["args"])
+        said = self.s.describe(self.s.store.get(d["id"]))["not_applied"]
+        self.assertIn("a shell command can read and write", said[0])
+        self.assertTrue([x for x in said if "its hooks apply" in x])
+        self.s.trust_file = ""
+        self.assertFalse([x for x in self.s.describe(self.s.store.get(d["id"]))["not_applied"] if "its hooks apply" in x])
 
     def test_a_copy_of_a_conversation_is_refused_and_leaves_nothing(self):
         d = self.s.create("Gem", "gemini", self.tmp + "/work")

@@ -625,6 +625,10 @@ class Sessions:
             if program and not tools.codex_program(program)[1]:
                 why.append("contained: the codex found here is a script, and the program it starts is not known: Codex's sandbox "
                            "may refuse every command (it never opens more instead)")
+        if rec["tool"] == "gemini" and self.trust_file and self.engine_made(rec["cwd"], rec.get("worktree") or "", rec.get("base_repo") or ""):
+            why.insert(0, "this folder is trusted (the engine made it): the repository's own .gemini/settings.json and its hooks apply, "
+                       "above this session's settings; only the policy file stays above them, and Gemini CLI has no setting that "
+                       "keeps a project's hooks off")
         return tools.not_applied(rec["tool"], rec.get("level") or "auto", self.access_of(rec), self.git_rights(rec)["push"]) + why
 
     # ---------------------------------------------------------------- Loop 005: each session's own memory access
@@ -1028,6 +1032,10 @@ class Sessions:
                     and not CLAUDE_BUSY.search(self._screen(rec)):
                 return "idle", "stopped (interrupted?)"
             return ("idle" if st == "ended" else st), message
+        if rec["tool"] == "gemini" and hs.get("state", "idle") == "idle":   # its questions before any turn: it sends no notice of them
+            asked = gemini.start_question(self._screen(rec)) if t else ""
+            if asked:
+                return "approval", asked
         if rec["tool"] == "gemini" and hs.get("state"):   # Loop 012: its own notices, a still terminal when none ends a turn
             st, message = hs["state"], str(hs.get("message", ""))
             answered = self._answered.get(rec["id"])
