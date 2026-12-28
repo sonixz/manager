@@ -129,7 +129,7 @@ def settings(hook: str, servers: dict[str, dict[str, Any]], names: list[str], ig
     return out
 
 
-def _private(path: str, text: str) -> None:
+def private(path: str, text: str) -> None:
     tmp = path + ".new"
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         f.write(text)
@@ -142,13 +142,13 @@ def prepare(home: str, sid: str, own_home: str, what: dict[str, Any], rules: str
     os.makedirs(os.path.dirname(trust_file(home)), mode=0o700, exist_ok=True)
     os.makedirs(folder, mode=0o700, exist_ok=True)
     os.chmod(session_home(home, sid), 0o700)
-    _private(os.path.join(folder, "settings.json"), json.dumps(what, indent=1))
+    private(os.path.join(folder, "settings.json"), json.dumps(what, indent=1))
     note, link = os.path.join(own_home, ".gemini", "GEMINI.md"), os.path.join(folder, "GEMINI.md")
     if os.path.isfile(note) and not os.path.lexists(link):
         os.symlink(note, link)
     path = os.path.join(session_home(home, sid), "policy.toml")
-    _private(path, rules)
-    _private(ignore_file(home, sid), ignore)
+    private(path, rules)
+    private(ignore_file(home, sid), ignore)
     return path
 
 

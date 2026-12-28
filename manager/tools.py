@@ -110,6 +110,24 @@ REGISTRY: dict[str, Tool] = {
             first_option="--prompt-interactive",
             enter_after=0.15,
         ),
+        Tool(
+            key="opencode",
+            label="OpenCode",
+            command=("opencode",),
+            install="install it with: npm install -g opencode-ai, then run `opencode` once and sign in to a provider with "
+            "/connect, or give the provider's key by its name",
+            flags={  # the level is in the settings of each launch (opencode.py); « full » also answers what is still asked
+                "ask": (),
+                "edits": (),
+                "auto": (),
+                "full": ("--auto",),
+                "config": (),
+            },
+            can=frozenset({DENY_RULES, CHOSEN_ID, HOOKS}),
+            home_var="",
+            home_default="~/.local/share/opencode",
+            first_option="--prompt",
+        ),
         Tool(key="shell", label="Shell", command=()),
     )
 }
@@ -149,7 +167,7 @@ def sign_in(tool: str) -> dict[str, object]:
     """Whether a sign-in is there, from the presence of the tool's own file or of a variable's name. Nothing is opened and
     no value is read: « seen » does not say that the vendor still accepts it."""
     t = REGISTRY[tool]
-    if not t.agent:
+    if not (t.sign_in_files or t.sign_in_vars):  # a shell; OpenCode, which keeps it inside its database
         return {"seen": None, "how": ""}
     if any(os.path.isfile(os.path.join(home(tool), f)) for f in t.sign_in_files):
         return {"seen": True, "how": "file"}
@@ -244,11 +262,27 @@ def _gemini_not_applied(level: str, access: str) -> list[str]:
     return out
 
 
+def _opencode_not_applied(level: str) -> list[str]:
+    out = [
+        "OpenCode has no sandbox here: the refusal rules, contained and read only hold its file tools and the folders it sees named "
+        "in a command; a shell command can still read and write what the user it runs as can, and a search may show a line of a "
+        ".env file",
+        "the free hosted model OpenCode offers without a sign-in is refused, and with it an OpenCode key typed in the tool: "
+        "give that one by its name (OPENCODE_API_KEY), or sign in to another provider",
+        "it runs with settings of its own: the owner's opencode.json is read below them, his OpenCode plugins and agents are not",
+    ]
+    if level == "auto":
+        out.append("auto is the same as edits for OpenCode: it edits alone and asks before a shell command")
+    return out
+
+
 def not_applied(tool: str, level: str, access: str, push: bool) -> list[str]:
     """What the engine asks of a session and cannot hold this tool to, in sentences: kept in the session's record and
     told to who starts it (finding M52)."""
     if tool == "gemini":
         return _gemini_not_applied(level, access)
+    if tool == "opencode":
+        return _opencode_not_applied(level)
     if tool != "codex":
         return []
     out = [

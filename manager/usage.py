@@ -11,9 +11,10 @@ from __future__ import annotations
 import glob
 import json
 import os
+import time
 from collections import defaultdict
 
-from . import gemini, tools
+from . import gemini, opencode, tools
 
 _cache: dict = {}
 
@@ -110,6 +111,27 @@ def _read_gemini(path: str) -> dict:
     return {"days": {k: dict(v) for k, v in days.items()}, "models": dict(models)}
 
 
+def _read_opencode(path: str) -> dict:
+    """Loop 013: what the engine's own plugin noted at the end of each answer, by conversation."""
+    out: dict = {}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+                t, day = d["tokens"], time.strftime("%Y-%m-%d", time.gmtime(float(d["at"]) / 1000))
+                row = {"input": int(t["input"]), "output": int(t["output"]) + int(t["reasoning"]),
+                       "cache_write": int(t["cache"]["write"]), "cache_read": int(t["cache"]["read"])}
+            except (ValueError, KeyError, TypeError, OverflowError):
+                continue
+            mine = out.setdefault(str(d.get("session")), {"days": {}, "models": {}})
+            old = mine["days"].setdefault(day, dict.fromkeys(row, 0))
+            for k, v in row.items():
+                old[k] += v
+            model = str(d.get("model", ""))
+            mine["models"][model] = mine["models"].get(model, 0) + row["output"]
+    return out
+
+
 def _together(parts: list[dict]) -> dict:
     out: dict = {"days": defaultdict(lambda: defaultdict(int)), "models": defaultdict(int)}
     for p in parts:
@@ -132,6 +154,9 @@ def conversation_usage(tool: str, conversation: str, home: str = "") -> dict | N
         return _cached(files[0], _read_codex) if files else None
     if tool == "gemini" and home:   # its conversations are in the engine's data folder, one home for each session
         found = [u for u in (_cached(p, _read_gemini) for p in gemini.chats(home, conversation)) if u]
+        return _together(found) if found else None
+    if tool == "opencode" and home:
+        found = [u[conversation] for u in (_cached(p, _read_opencode) for p in opencode.usage_files(home, conversation)) if u and conversation in u]
         return _together(found) if found else None
     return None
 

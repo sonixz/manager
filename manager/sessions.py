@@ -11,7 +11,7 @@ import uuid
 import subprocess
 import shutil
 
-from . import gemini, servers, tools
+from . import gemini, opencode, servers, tools
 from .gh import GitHub
 from .mcp_clients import McpClients, _sha, mask, place_name
 from .secretgate import SecretGate, clean_names
@@ -574,14 +574,41 @@ class Sessions:
             return ["codex"] + notify
         if rec["tool"] == "gemini":
             return self._gemini_command(rec, " ".join(_q(c) for c in hook + ["gemini"]), mode, conversation)
+        if rec["tool"] == "opencode":
+            return self._opencode_command(rec, hook + ["opencode"], mode, conversation)
         return list(TOOLS[rec["tool"]]["command"])
+
+    def _made_and_trusted(self, rec: dict) -> bool:
+        """A folder the engine made itself, with MANAGER_TOOL_TRUST on: one rule for every tool (Loop 010)."""
+        return bool(self.trust_file) and self.engine_made(rec["cwd"], rec.get("worktree") or "", rec.get("base_repo") or "")
+
+    def _denied_git(self, rec: dict) -> list[str]:
+        rights = self.git_rights(rec)
+        return ([] if rights["push"] else ["git push"]) + ([] if rights["merge"] else ["git merge", "git rebase"])
+
+    def _opencode_command(self, rec: dict, hook: list[str], mode: str, conversation: str) -> list[str]:
+        """Loop 013: its settings are written again at each launch. Those that go above a repository's are in a variable set
+        on this command, not in tmux's own: a restart in the same terminal must take the new ones."""
+        if mode == "fork":
+            raise ValueError("OpenCode cannot start on a copy of a conversation")
+        dirs, level = self.extra_dirs(rec), rec.get("level") or "auto"
+        rules = opencode.policies(self.denied_paths(), self._denied_git(rec), self.access_of(rec), dirs,
+                                  self.secret_names(rec) + list(os.environ))
+        opencode.prepare(self.home, rec["id"], hook, rules)
+        settings = opencode.content(self._servers(rec), level, dirs, rec.get("model") or "")
+        env = opencode.environment(self.home, rec["id"], settings, self._made_and_trusted(rec))
+        # one id for good: the tool goes back to it, or makes it when nothing was said yet
+        known = conversation if mode == "resume" and opencode.ID_OK.fullmatch(conversation) else ""
+        new_id = known or opencode.new_id()
+        self.store.touch_conversation(rec["id"], "opencode", new_id)
+        flags = tools.REGISTRY["opencode"].flags[level]
+        return ["env", *(f"{k}={v}" for k, v in env.items()), "opencode", "--standalone", *flags, "--session", new_id]
 
     def _gemini_command(self, rec: dict, hook: str, mode: str, conversation: str) -> list[str]:
         """Loop 012: its home (settings, hooks, servers) and its policy file are written again at each launch."""
         if mode == "fork":
             raise ValueError("Gemini CLI cannot continue a copy of a conversation")
-        rights, dirs = self.git_rights(rec), self.extra_dirs(rec)
-        git = ([] if rights["push"] else ["git push"]) + ([] if rights["merge"] else ["git merge", "git rebase"])
+        git, dirs = self._denied_git(rec), self.extra_dirs(rec)
         names = self.secret_names(rec) + [n for n in gemini.KEY_VARS if n in os.environ]
         denied, cwd = self.denied_paths(), os.path.realpath(rec["cwd"])
         # the tool joins this name to its folder, an absolute one too
@@ -592,7 +619,7 @@ class Sessions:
         cmd = ["gemini", *tools.REGISTRY["gemini"].flags[rec.get("level") or "auto"], "--admin-policy", path]
         for d in dirs:
             cmd += ["--include-directories", d["path"]]
-        if self.trust_file and self.engine_made(rec["cwd"], rec.get("worktree") or "", rec.get("base_repo") or ""):
+        if self._made_and_trusted(rec):
             cmd.append("--skip-trust")   # as for Claude Code (Loop 010): only a folder the engine made itself
         if rec.get("model"):
             cmd += ["--model", rec["model"]]
@@ -625,7 +652,12 @@ class Sessions:
             if program and not tools.codex_program(program)[1]:
                 why.append("contained: the codex found here is a script, and the program it starts is not known: Codex's sandbox "
                            "may refuse every command (it never opens more instead)")
-        if rec["tool"] == "gemini" and self.trust_file and self.engine_made(rec["cwd"], rec.get("worktree") or "", rec.get("base_repo") or ""):
+        if rec["tool"] == "opencode":
+            why.insert(0, "this folder is trusted (the engine made it): the repository's own OpenCode settings, agents and plugins are "
+                       "loaded, and a plugin is a program; the refusals stay above them" if self._made_and_trusted(rec) else
+                       "the repository's own OpenCode settings, agents and plugins are not loaded: OpenCode never asks whether to trust "
+                       "a folder, and a plugin is a program (its AGENTS.md is read)")
+        if rec["tool"] == "gemini" and self._made_and_trusted(rec):
             why.insert(0, "this folder is trusted (the engine made it): the repository's own .gemini/settings.json and its hooks apply, "
                        "above this session's settings; only the policy file stays above them, and Gemini CLI has no setting that "
                        "keeps a project's hooks off")
@@ -1036,7 +1068,7 @@ class Sessions:
             asked = gemini.start_question(self._screen(rec)) if t else ""
             if asked:
                 return "approval", asked
-        if rec["tool"] == "gemini" and hs.get("state"):   # Loop 012: its own notices, a still terminal when none ends a turn
+        if rec["tool"] in ("gemini", "opencode") and hs.get("state"):   # Loops 012 and 013: their own notices, a still terminal when none ends a turn
             st, message = hs["state"], str(hs.get("message", ""))
             answered = self._answered.get(rec["id"])
             if st == "approval" and answered and _after(answered, hs):
@@ -1597,7 +1629,7 @@ class Sessions:
             notes.append(self.CONTAINED_ASKS)
         notes += d["not_applied"]   # Loop 011
         if d["tool"] == "gemini":   # Loop 012
-            if not self.trust_file or not self.engine_made(d["cwd"], d.get("worktree") or "", d.get("base_repo") or ""):
+            if not self._made_and_trusted(d):
                 notes.append("Gemini CLI asks whether to trust a folder it has not seen, and starts no program of its MCP servers before")
             if not set(gemini.KEY_VARS) & (set(d["secrets"]) | set(os.environ)):
                 notes.append("no key is named for it (GEMINI_API_KEY among its secrets): it opens on its sign-in question")

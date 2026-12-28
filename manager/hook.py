@@ -3,7 +3,8 @@
 Claude Code calls it for its hook events (JSON on stdin); Codex calls it as `notify` (JSON as the last argument).
 It writes $MANAGER_HOME/state/<session>.json atomically, prints nothing (Claude Code would add stdout to the
 conversation for some events) and always exits 0 so it can never block an agent.
-Gemini CLI (Loop 012) calls it for its own hook events, like Claude Code.
+Gemini CLI (Loop 012) calls it for its own hook events, like Claude Code; OpenCode (Loop 013) through the small plugin the
+engine writes for it (opencode.py).
   python3 hook.py claude    |    python3 hook.py codex '<json>'    |    python3 hook.py gemini
 """
 import json
@@ -32,6 +33,19 @@ GEMINI = {
     "SessionEnd": "ended",
 }
 
+OPENCODE = {
+    "ready": "idle",
+    "session.execution.started": "working",
+    "session.execution.succeeded": "done",
+    "session.execution.failed": "done",
+    "session.execution.interrupted": "idle",
+    "permission.asked": "approval",
+    "permission.replied": "working",
+    "form.created": "waiting",
+    "form.replied": "working",
+    "form.cancelled": "working",
+}
+
 
 # Claude Code's Notification types (notification_type): only a real request changes the state. « idle_prompt »
 # (« Claude is waiting for your input », about 60 s after a turn) is not a question: the session stays done or ready.
@@ -40,6 +54,7 @@ NOTIFY = {
     "elicitation_dialog": "waiting", "elicitation_url_dialog": "waiting", "agent_needs_input": "waiting",
     "elicitation_response": "working", "elicitation_complete": "working",
 }
+PROMPTS = (("claude", "UserPromptSubmit"), ("gemini", "BeforeAgent"), ("opencode", "session.execution.started"))
 IDLE_TEXT = ("waiting for your input", "waiting for input", "is idle")
 
 
@@ -73,6 +88,8 @@ def state_for(tool, payload):
         else:
             state, message = GEMINI.get(event, ""), str(payload.get("prompt_response", "") or "")[:300]
         return state, message, str(payload.get("session_id", ""))
+    if tool == "opencode":
+        return OPENCODE.get(str(payload.get("event", "")), ""), str(payload.get("message", ""))[:300], str(payload.get("session_id", ""))
     if tool == "codex":
         kind = str(payload.get("type", ""))
         state = "done" if kind == "agent-turn-complete" else ""
@@ -108,7 +125,7 @@ def main(argv):
                "conversation": conv or old.get("conversation", "")}
         # the last prompt the agent received, whoever typed it (the app, or the owner in its terminal): it answers a
         # pending ask_owner question; kept across the events that follow
-        if (tool, payload.get("hook_event_name")) in (("claude", "UserPromptSubmit"), ("gemini", "BeforeAgent")):
+        if (tool, payload.get("hook_event_name") or payload.get("event")) in PROMPTS:
             rec["prompt_time"], rec["prompt_mono"] = rec["time"], rec["mono"]
         elif "prompt_mono" in old:
             rec["prompt_time"], rec["prompt_mono"] = old.get("prompt_time", 0), old["prompt_mono"]

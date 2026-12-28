@@ -1,12 +1,12 @@
 # STATUS · manAIger
 
-Where the project stands, verified. Updated at the end of each loop. Last update: Loop 012, 2026-12-28 (Loops 011 and 012 are proposed, on a branch). The owner accepted
+Where the project stands, verified. Updated at the end of each loop. Last update: Loop 013, 2026-12-28 (Loops 011 to 013 are proposed, on a branch). The owner accepted
 Loops 004 to 008 on 2026-12-23, and Loops 009 and 010 on 2026-12-24, in this repository's session, and had the branch
 pushed each time (not main, no tag).
 
 ## In one line
 
-Version 0.12.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
+Version 0.13.0: the engine of Agent Manager GD on its own (sessions in a tmux server of its own, the local API, the
 MCP server, per-session tokens checked by the engine), and a panel in the terminal, `manager panel`, as an optional
 extra. Since Loop 004 a client from outside drives sessions through the same MCP program, and every stop is recorded;
 since Loop 005 each Claude Code or Codex session gets its own access to the memory when the owner names an archivist.
@@ -46,9 +46,30 @@ to (`not_applied`). Codex gets the engine's MCP server with the variables it nee
 Since Loop 012 (0.12.0), Gemini CLI is a session like the others: its own home for each session, a policy file for the engine's
 rules, states from its hooks, resume, usage.
 
+Since Loop 013 (0.13.0), OpenCode is a session like the others: a configuration folder and a server of its own, refusals a
+repository cannot lift, no hosted model by accident.
+
 Real Claude Code sessions have been run twice (Loops 002 and 003). No real tunnel and no real assistant have driven a
 client yet. The memory was tried with the real archivist and stand-in agents. Repositories and GitHub were tried with
 stand-ins only: no real `gh`, no real key, no GitHub.
+
+## Verified in Loop 013
+
+OpenCode is a tool of the engine (`manager/opencode.py`, version 0.13.0). The run is [docs/run-loop-013.md](docs/run-loop-013.md);
+the tests are in `tests/python/test_opencode.py`. **The real 2.6.7 was started by the engine with the network cut, up to its first
+screen**: no sign-in, no key, no prompt. A turn was only seen with a stand-in.
+
+| What | How it was verified |
+|---|---|
+| A repository that allows everything lifts no refusal and does not change the level | the real tool's resolved settings and permissions |
+| A repository's plugin does not run, except in a folder the engine made and trusts | the real tool, both cases |
+| Without a sign-in nothing goes to the vendor's free hosted model | the real tool's screen, before and after the refusal |
+| The engine's plugin is loaded, its MCP server connected | the real tool |
+| Refusal paths, git rights, contained, read only, locked folders, levels | tests, with the tool's own wildcard written again |
+| States, a sub-agent's question said as its session's, usage | the plugin run by node with events in the tool's form |
+| Resume on the same conversation; a restart in the same terminal takes a new level; a fork refused | stand-in, in tmux |
+
+264 tests: all passed without Textual (30 skipped). With Textual (7 skipped), one failed, the panel's narrow terminal test; run again alone it passed. It failed 5 times in 12 on 0.10.0 too. `test_codex_notify_and_terminal_activity` failed in two earlier runs: 3 times in 20 here, 3 in 20 on 0.10.0. Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 012
 

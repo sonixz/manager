@@ -75,7 +75,7 @@ class ProgramsTest(unittest.TestCase):
         self.assertEqual(self.s.store.all(), [])
         self.assertEqual(self.tmux.sessions(), {})
         tools = self.client.tools()
-        self.assertEqual({k: v["installed"] for k, v in tools.items()}, {"claude": False, "codex": False, "gemini": False, "shell": True})
+        self.assertEqual({k: v["installed"] for k, v in tools.items()}, {"claude": False, "codex": False, "gemini": False, "opencode": False, "shell": True})
         self.assertIn("install.sh", tools["claude"]["install"])
         self.assertEqual(tools["claude"]["program"], "claude")
 

@@ -30,7 +30,7 @@ STATE_WORDS = {
     "missing": "its tmux session is gone (r makes it again)",
     "archived": "archived",
 }
-TOOL_LABELS = {"shell": "Shell", "claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI"}
+TOOL_LABELS = {"shell": "Shell", "claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "opencode": "OpenCode"}
 
 
 def tool_info(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -244,7 +244,7 @@ GLYPHS = {
     "missing": "✕",
     "archived": "·",
 }
-TOOL_GLYPHS = {"claude": "✻", "codex": "◎", "gemini": "✦", "shell": "❯"}  # as in Agent Manager GD (session_card.gd)
+TOOL_GLYPHS = {"claude": "✻", "codex": "◎", "gemini": "✦", "opencode": "▣", "shell": "❯"}  # as in Agent Manager GD (session_card.gd)
 LEVEL_MARKS = {"ask": "?", "full": "!"}  # the two levels worth a glance: asks before every change, never asks
 WAITING = ("approval", "waiting")
 

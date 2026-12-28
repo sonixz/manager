@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "manager",
+  "loopId": "loop-013",
+  "summary": "manAIger 0.13.0 on a branch, not published. OpenCode is a session in tmux like the other tools: a configuration folder and a server for each session, refusals a repository cannot lift, states and usage from a small plugin, first message, resume. The real 2.6.7, started by the engine with the network cut, loads the settings; a turn was tested with a stand-in only: no sign-in, no key, no prompt.",
+  "delivered": [
+    "manager/opencode.py: the session's settings, refusals, level, plugin and ids.",
+    "The tool in the registry, the MCP lists, the panel and the doctor.",
+    "States from its events, a sub-agent's question said as its session's.",
+    "Resume on the same conversation; a fork refused with the reason.",
+    "Usage noted at the end of each answer.",
+    "A repository's settings and plugins loaded only in a folder the engine made and trusts.",
+    "The vendor's free hosted model refused unless its key is named.",
+    "not_applied: no sandbox, auto the same as edits, what is not carried."
+  ],
+  "changedFiles": [
+    "BACKLOG.md",
+    "README.md",
+    "STATUS.md",
+    "devlog/index.html",
+    "devlog/loop-013.html",
+    "docs/run-loop-013.md",
+    "loops/013-mission.md",
+    "loops/013-report.json",
+    "manager/__init__.py",
+    "manager/doctor.sh",
+    "manager/gemini.py",
+    "manager/hook.py",
+    "manager/mcp_agents.py",
+    "manager/opencode.py",
+    "manager/panel/view.py",
+    "manager/sessions.py",
+    "manager/tools.py",
+    "manager/usage.py",
+    "pyproject.toml",
+    "tests/python/test_engine_process.py",
+    "tests/python/test_opencode.py",
+    "tests/python/test_programs.py"
+  ],
+  "decisions": [
+    "Proposed: a repository's own settings and plugins only in a folder the engine made, with MANAGER_TOOL_TRUST on.",
+    "Proposed: the free hosted model is refused, and with it a key of that vendor typed in the tool; one given by its name works.",
+    "Proposed: auto is the same as edits for this tool, and the record says so.",
+    "Proposed: the person's opencode.json is read below the engine's settings; their OpenCode plugins, agents and AGENTS.md are not carried."
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest, all 264 tests in isolated groups (no network, empty environment, without Textual)",
+      "result": "passed",
+      "notes": "264 run, all passed, 30 skipped."
+    },
+    {
+      "command": "the same with Textual 8.2.8, 6 groups at a time",
+      "result": "failed",
+      "notes": "264 run, 7 skipped, 1 failed: test_a_narrow_terminal_and_a_terminal_closed, a timing test of the panel. It failed 5 times in 12 on 0.10.0."
+    },
+    {
+      "command": "tests/python/test_two_panes.py alone, with Textual",
+      "result": "passed",
+      "notes": "2 run, after the failure above."
+    },
+    {
+      "command": "uvx ruff check manager tests; uvx mypy manager",
+      "result": "passed",
+      "notes": "clean"
+    },
+    {
+      "command": "python3 -I tools/check_public.py",
+      "result": "passed",
+      "notes": "on a copy of the tracked files"
+    },
+    {
+      "command": "the real OpenCode 2.6.7 started by the engine, loopback only, no key, nothing typed (docs/run-loop-013.md)",
+      "result": "passed",
+      "notes": "Resolved settings, permissions of the default agent, both plugins, one MCP server counted on the screen, no model offered. opencode mcp list showed no server: not understood."
+    },
+    {
+      "command": "A turn with the real OpenCode: a refusal, a permission, resume, usage",
+      "result": "not_run",
+      "notes": "It needs a provider: the owner's."
+    }
+  ],
+  "remainingWork": [
+    "A first real turn with OpenCode: the owner's go, and the provider.",
+    "Why opencode mcp list shows no server.",
+    "The panel's timing tests fail now and then on a loaded machine, before this loop too."
+  ],
+  "blockers": [],
+  "nextSteps": [
+    "Loop 014: the worktree kept by the engine."
+  ],
+  "reportedAt": "2026-12-28T17:40:19Z"
+}

@@ -32,8 +32,8 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "read_screen", "description": "The last lines of a session's terminal (plain text).",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "lines": {"type": "integer", "minimum": 5, "maximum": 200}}, "required": ["id"]}},
-    {"name": "start_session", "description": "Starts a new session as your child (Claude Code, Codex, Gemini CLI or a shell); you may then write to it. It has Remote Control when you do (unless `remote` says otherwise). It never gets more permissions than you, and at most a few run at once under the same root session.",
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "tool": {"type": "string", "enum": ["claude", "codex", "gemini", "shell"]},
+    {"name": "start_session", "description": "Starts a new session as your child (Claude Code, Codex, Gemini CLI, OpenCode or a shell); you may then write to it. It has Remote Control when you do (unless `remote` says otherwise). It never gets more permissions than you, and at most a few run at once under the same root session.",
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "tool": {"type": "string", "enum": ["claude", "codex", "gemini", "opencode", "shell"]},
                      "cwd": {"type": "string", "description": "folder; yours by default"}, "group": {"type": "string"},
                      "worktree": {"type": "boolean", "description": "its own git branch in a worktree beside the repository"},
                      "level": {"type": "string", "enum": ["ask", "edits", "auto", "full"], "description": "permissions; capped at yours"},
@@ -72,8 +72,8 @@ CLIENT_READ = [
 CLIENT_DRIVE = [
     {"name": "my_profile", "description": "What your sessions start with (the owner sets it): your level and cap, your profile (level, Remote Control), your places (the folders where you may start a session, by name), your limits (how many may run at once), and whether your sessions may push and merge.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "start_session", "description": "Starts a Claude Code, Codex or Gemini CLI session of yours in one of your places (my_profile), with an optional first message (what to do). Its level is at most your cap and its file access never less than your profile's (my_profile: applies); what is lowered is said in `notes`. What it asks goes to the owner, or is refused when it runs with no permission prompts. Then send_to_session and wait_for_session.",
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "tool": {"type": "string", "enum": ["claude", "codex", "gemini"]},
+    {"name": "start_session", "description": "Starts a Claude Code, Codex, Gemini CLI or OpenCode session of yours in one of your places (my_profile), with an optional first message (what to do). Its level is at most your cap and its file access never less than your profile's (my_profile: applies); what is lowered is said in `notes`. What it asks goes to the owner, or is refused when it runs with no permission prompts. Then send_to_session and wait_for_session.",
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "tool": {"type": "string", "enum": ["claude", "codex", "gemini", "opencode"]},
                      "place": {"type": "string", "description": "one of your places (my_profile); the only one by default"},
                      "repo": {"type": "string", "description": "instead of a place: one of your repositories (list_repos), in its clone; git there uses that repository's own key"},
                      "prompt": {"type": "string", "description": "its first message, in words (no slash command, no line starting with « ! »)"},
@@ -115,7 +115,7 @@ CLIENT_DRIVE = [
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "visibility": {"type": "string", "enum": ["private", "public"]},
                      "root": {"type": "string"}, "write": {"type": "boolean"}, "description": {"type": "string"}}, "required": ["name"]}},
 ]
-CLIENT_INSTRUCTIONS = ("manAIger runs the owner's coding agents (Claude Code, Codex, Gemini CLI) on their machine. You may look at the "
+CLIENT_INSTRUCTIONS = ("manAIger runs the owner's coding agents (Claude Code, Codex, Gemini CLI, OpenCode) on their machine. You may look at the "
                        "sessions and the repositories ticked for you; at level drive you may also start sessions of your own "
                        "in the places or repositories named for you, create a repository or connect an existing one when the owner's "
                        "policy allows it, "
