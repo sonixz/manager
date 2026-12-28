@@ -52,8 +52,7 @@ What is left, in order. The owner decides what goes into each loop; items marked
    the option that skips it trusts a repository's own hooks too.
    **Try Gemini CLI** with a real session (owner's go, and his choice of a key or Vertex AI): that it accepts the policy file as
    written, its hooks' order, its trust question. An archived session's Gemini home stays in the data folder: nothing removes it.
-   **Try OpenCode** with a real turn (owner's go, and his choice of a provider): a refusal, a permission, usage, resume; and why
-   `opencode mcp list` shows no server where the session's own screen shows one.
+   **Try OpenCode** with a real turn (owner's go, and his choice of a provider): a refusal, a permission, usage, resume.
 16. **The states of a real agent, closer** (proposed): « working » before the first hook (a folder-trust question),
    and the turn back to « working » after « done » seen in Loop 002 (docs/real-agent-loop-002.md).
 17. **The third timing test** (`test_cli`, the engine answers `/health`): it failed once in Loop 001's check; not seen

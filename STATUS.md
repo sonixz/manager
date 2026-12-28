@@ -64,12 +64,14 @@ screen**: no sign-in, no key, no prompt. A turn was only seen with a stand-in.
 | A repository that allows everything lifts no refusal and does not change the level | the real tool's resolved settings and permissions |
 | A repository's plugin does not run, except in a folder the engine made and trusts | the real tool, both cases |
 | Without a sign-in nothing goes to the vendor's free hosted model | the real tool's screen, before and after the refusal |
-| The engine's plugin is loaded, its MCP server connected | the real tool |
+| The engine's plugin is loaded | the real tool |
+| An MCP server of the session is really started, and the screen's count is right; `opencode mcp list` is not | a stand-in server that writes a file when started, with the real tool |
+| The session's own server: a local port, 401 without its password; a program of the same user can read the password | the real tool |
 | Refusal paths, git rights, contained, read only, locked folders, levels | tests, with the tool's own wildcard written again |
 | States, a sub-agent's question said as its session's, usage | the plugin run by node with events in the tool's form |
 | Resume on the same conversation; a restart in the same terminal takes a new level; a fork refused | stand-in, in tmux |
 
-264 tests: all passed without Textual (30 skipped). With Textual (7 skipped), one failed, the panel's narrow terminal test; run again alone it passed. It failed 5 times in 12 on 0.10.0 too. `test_codex_notify_and_terminal_activity` failed in two earlier runs: 3 times in 20 here, 3 in 20 on 0.10.0. Ruff, mypy and the public check: clean.
+264 tests on the final files. Without Textual one failed (30 skipped): `test_codex_notify_and_terminal_activity`, which then passed 8 times in 8 alone. With Textual one failed (7 skipped): the panel's narrow terminal test. Both are timing tests that failed before this loop: run again and again, the first fails 3 times in 20 here and 3 in 20 on 0.10.0, the second 5 in 12 here and 5 in 12 on 0.10.0. Ruff, mypy and the public check: clean.
 
 ## Verified in Loop 012
 

@@ -329,6 +329,9 @@ where yours are. Your own `opencode.json` is read below the engine's settings, f
 - **No model by accident:** without a sign-in OpenCode starts on its vendor's free hosted model. The engine refuses it. Sign in to a
   provider (`/connect`), or give a key by its name; for OpenCode's own service, only by its name (`OPENCODE_API_KEY`).
 
+- **Its server** listens on a local port, behind a password OpenCode makes at each start. A program of the same user can read that
+  password, and so answer the session's questions in your place.
+
 A conversation can be resumed; a copy of one cannot be continued. Built from the source of 2.6.7; the real program loads the
 engine's settings, and a turn was tested with a stand-in only: [docs/run-loop-013.md](docs/run-loop-013.md).
 

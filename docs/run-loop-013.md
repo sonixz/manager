@@ -44,12 +44,38 @@ everything (its settings allow all, its policies too, and it brings a plugin).
 | The free model | **run**: before the refusal the screen offered « Big Pickle »; after it, « No provider selected » |
 | A turn, a refusal really refused, a permission asked, resume, usage | **not run**: they need a model |
 
-`opencode mcp list` answered « No MCP servers configured » with the same settings, in a server just started: not understood; the
-screen of the session itself shows the server.
+### The session's own server
+
+| Question | Answer |
+|---|---|
+| What it listens on | **run**: 127.0.0.1 only, a port the system chooses. In the source, `--standalone` always asks for port 0 (`cli/src/services/standalone.ts`); no option for a socket file |
+| Without the password | **run**: `/api/mcp` and `/api/session` answer 401; only the web page itself (`/`) answers 200 |
+| The password | in the source: 32 random bytes made by the tool at each start, taken out of what the session's commands inherit. The engine cannot choose it: a value given in the environment is replaced |
+| Where it can be read | **run**: it is not on the command line. Its name is in the server process's environment, a file the same user can read (the name was counted, the value never read) |
+
+So another user of the machine is refused, and a program of the same user is not: it can read the password, then answer the
+session's permission questions. That includes a shell command the session itself was allowed. The record says it, right after « no
+sandbox ». Sessions of different levels under one user are not walls between them.
+
+### Which display is true about MCP servers
+
+`opencode mcp list` answered « No MCP servers configured » while the screen counted them. A stand-in MCP program that writes a file
+when it is started settled it, with the real tool:
+
+| Started | The stand-in | What the tool said |
+|---|---|---|
+| The session | started, asked `initialize` and `tools/list` | the screen: « 2 MCP » |
+| The session, with a second server that ends at once | started too | the screen: « 1 MCP failed » |
+| `opencode mcp list --standalone` | **not started** | « No MCP servers configured » |
+| `opencode debug agents --standalone` | started | |
+
+**The session's screen is right; `opencode mcp list` is not to be trusted here.** It asks a server of its own, just started, not the
+session's; it most likely answers before that server has read its settings (read in the source, not proven). When one server fails
+the screen shows only the number of failures: `/mcps` has the names.
 
 ## Tests
 
-264 tests: all passed without Textual (30 skipped). With Textual (7 skipped), one failed, the panel's narrow terminal test; run again alone it passed. It failed 5 times in 12 on 0.10.0 too. `test_codex_notify_and_terminal_activity` failed in two earlier runs: 3 times in 20 here, 3 in 20 on 0.10.0.
+264 tests on the final files. Without Textual one failed (30 skipped): `test_codex_notify_and_terminal_activity`, which then passed 8 times in 8 alone. With Textual one failed (7 skipped): the panel's narrow terminal test. Both are timing tests that failed before this loop: run again and again, the first fails 3 times in 20 here and 3 in 20 on 0.10.0, the second 5 in 12 here and 5 in 12 on 0.10.0.
 
 ## Not run
 

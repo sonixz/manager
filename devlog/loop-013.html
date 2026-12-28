@@ -50,6 +50,11 @@ selected ».</p>
 <p>The trial used a repository that tries to open everything: settings that allow all, and a plugin, which is a program. In a
 folder the engine did not make, neither was loaded. In one it made, they were, and still lifted no refusal.</p>
 
+<p>Two questions were asked after the first commit. <strong>Can another program drive the session?</strong> Its server listens on a
+local port and refuses anyone without the password, but a program of the same user can read that password: the record now says so.
+<strong>Which display is right about its MCP servers?</strong> The session's screen: a stand-in server was really started.
+<code>opencode mcp list</code> said there was none.</p>
+
 <h2>What changed</h2>
 <ul>
 <li><strong>A configuration folder and a server for each session</strong>. The conversations and the sign-in stay with the person's own.</li>
@@ -69,7 +74,7 @@ folder the engine did not make, neither was loaded. In one it made, they were, a
 </table></div>
 
 <h2>Tests</h2>
-<p>264 tests: all passed without Textual (30 skipped). With Textual (7 skipped), one failed, the panel's narrow terminal test; run again alone it passed. It failed 5 times in 12 on 0.10.0 too. <code>test_codex_notify_and_terminal_activity</code> failed in two earlier runs: 3 times in 20 here, 3 in 20 on 0.10.0. The run is in <a href="../docs/run-loop-013.md">docs/run-loop-013.md</a>.</p>
+<p>264 tests on the final files. Without Textual one failed (30 skipped): <code>test_codex_notify_and_terminal_activity</code>, which then passed 8 times in 8 alone. With Textual one failed (7 skipped): the panel's narrow terminal test. Both are timing tests that failed before this loop: run again and again, the first fails 3 times in 20 here and 3 in 20 on 0.10.0, the second 5 in 12 here and 5 in 12 on 0.10.0. The run is in <a href="../docs/run-loop-013.md">docs/run-loop-013.md</a>.</p>
 
 <h2>Left to the owner</h2>
 <ul>

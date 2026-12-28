@@ -267,6 +267,8 @@ def _opencode_not_applied(level: str) -> list[str]:
         "OpenCode has no sandbox here: the refusal rules, contained and read only hold its file tools and the folders it sees named "
         "in a command; a shell command can still read and write what the user it runs as can, and a search may show a line of a "
         ".env file",
+        "each session has a server of its own on a local port, behind a password OpenCode makes: a program of the same user can read "
+        "that password and give the session orders, its own shell commands included",
         "the free hosted model OpenCode offers without a sign-in is refused, and with it an OpenCode key typed in the tool: "
         "give that one by its name (OPENCODE_API_KEY), or sign in to another provider",
         "it runs with settings of its own: the owner's opencode.json is read below them, his OpenCode plugins and agents are not",

@@ -253,6 +253,7 @@ class OpenCodeSessionTest(unittest.TestCase):
         self.assertEqual(seen["env"]["OPENCODE_CONFIG_PROJECT_DISABLE"], "1")  # the engine did not make this folder
         self.assertEqual(seen["env"]["OPENCODE_CONFIG"], self.home + "/.config/opencode/opencode.json")
         self.assertIn("no sandbox", rec["not_applied"][0])
+        self.assertIn("password OpenCode makes", rec["not_applied"][1])
         self.assertIn("plugins are not loaded", " ".join(rec["not_applied"]))
         # its files: private, names only
         token = self.s.session_env(sid)["MANAGER_SESSION_TOKEN"]

@@ -11,7 +11,7 @@
     "Usage noted at the end of each answer.",
     "A repository's settings and plugins loaded only in a folder the engine made and trusts.",
     "The vendor's free hosted model refused unless its key is named.",
-    "not_applied: no sandbox, auto the same as edits, what is not carried."
+    "not_applied: no sandbox, a server another program of the same user can drive, auto the same as edits, what is not carried."
   ],
   "changedFiles": [
     "BACKLOG.md",
@@ -46,18 +46,18 @@
   "tests": [
     {
       "command": "python3 -m unittest, all 264 tests in isolated groups (no network, empty environment, without Textual)",
-      "result": "passed",
-      "notes": "264 run, all passed, 30 skipped."
+      "result": "failed",
+      "notes": "264 run, 30 skipped, 1 failed: test_codex_notify_and_terminal_activity, a timing test; 8 passes in 8 alone. It fails 3 times in 20 here and on 0.10.0. A run before the last wording change passed whole."
     },
     {
       "command": "the same with Textual 8.2.8, 6 groups at a time",
       "result": "failed",
-      "notes": "264 run, 7 skipped, 1 failed: test_a_narrow_terminal_and_a_terminal_closed, a timing test of the panel. It failed 5 times in 12 on 0.10.0."
+      "notes": "264 run, 7 skipped, 1 failed: test_a_narrow_terminal_and_a_terminal_closed, a timing test of the panel. It fails 5 times in 12 here and on 0.10.0."
     },
     {
-      "command": "tests/python/test_two_panes.py alone, with Textual",
+      "command": "that test alone, 12 times here and 12 on 0.10.0",
       "result": "passed",
-      "notes": "2 run, after the failure above."
+      "notes": "7 passes in 12 on both."
     },
     {
       "command": "uvx ruff check manager tests; uvx mypy manager",
@@ -72,7 +72,7 @@
     {
       "command": "the real OpenCode 2.6.7 started by the engine, loopback only, no key, nothing typed (docs/run-loop-013.md)",
       "result": "passed",
-      "notes": "Resolved settings, permissions of the default agent, both plugins, one MCP server counted on the screen, no model offered. opencode mcp list showed no server: not understood."
+      "notes": "Resolved settings, permissions of the default agent, both plugins, no model offered. Its server: 127.0.0.1, 401 without its password. A stand-in MCP server was really started by the session, as its screen says; opencode mcp list did not start it and said there was none."
     },
     {
       "command": "A turn with the real OpenCode: a refusal, a permission, resume, usage",
@@ -82,12 +82,11 @@
   ],
   "remainingWork": [
     "A first real turn with OpenCode: the owner's go, and the provider.",
-    "Why opencode mcp list shows no server.",
-    "The panel's timing tests fail now and then on a loaded machine, before this loop too."
+    "Two timing tests fail now and then on a loaded machine, before this loop too."
   ],
   "blockers": [],
   "nextSteps": [
     "Loop 014: the worktree kept by the engine."
   ],
-  "reportedAt": "2026-12-28T17:40:19Z"
+  "reportedAt": "2026-12-28T17:43:06Z"
 }
