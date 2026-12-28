@@ -66,7 +66,7 @@ in its source at the tag of 0.169.0; its real program was run for its version, i
 | Claude Code's launch: the same options and the same files as before when no new setting is used | the earlier tests, unchanged |
 
 Tests: 241, offline (13 new). On Python 3.12.3 without the panel's library: 241 run, all passed, 30
-skipped; with it (Textual 8.2.8) 241 run, 1 failed, 7 skipped. In the last run with it, one panel test failed (`test_two_panes`, a narrow terminal): a timing one too, 5 failures in 12
+skipped; with it (Textual 8.2.8) 241 run, all passed, 7 skipped. In the run before, one panel test failed (`test_two_panes`, a narrow terminal): a timing one too, 5 failures in 12
 on 0.10.0 and 5 in 12 here, several at a time. In an earlier full run `test_engine`'s « Codex notify and
 terminal activity » failed: it is the known timing one (repeated 20 times, it failed 3 times on 0.10.0 and once on this
 loop). Ruff, mypy and the public check: clean.

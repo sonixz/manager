@@ -151,12 +151,20 @@ def codex_question(screen: str) -> str:
     return ""
 
 
-def codex_program_folder(program: str) -> str:
-    """The folder Codex runs from. Its sandbox starts the same program again inside itself: unreadable there, no command
-    runs at all (seen with the real 0.169.0). An npm install keeps that program in a package beside its launcher."""
+def codex_program(program: str) -> tuple[str, bool]:
+    """What `contained` lets Codex read of its own install, and whether that is known to be enough. Its sandbox starts the
+    same program again inside itself: unreadable there, no command runs at all (seen with the real 0.169.0). The file alone
+    is named, never the folder it is kept in, which may be a home. An npm install keeps the program in a package beside its
+    launcher: that package. Another script says nothing of the program it starts."""
     path = os.path.realpath(program)
     head, inside, tail = path.partition("/node_modules/")
-    return head + inside + tail.split("/")[0] if inside else os.path.dirname(path)
+    if inside:
+        return head + inside + tail.split("/")[0], True
+    try:
+        with open(path, "rb") as f:
+            return path, f.read(2) != b"#!"
+    except OSError:
+        return path, False
 
 
 def codex_network_levels() -> frozenset[str]:

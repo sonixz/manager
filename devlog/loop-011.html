@@ -77,18 +77,18 @@ Codex's sandbox is the owner's choice per level.</li>
 
 <h2>What the real sandbox showed</h2>
 <p>The first version of the <code>contained</code> profile did not work: Codex starts its own program again inside its
-sandbox, and the profile hid that program's folder. No command could run. The stand-in could not see it; the real sandbox did.
-The engine now names the folder, and <code>contained</code> holds: its folder is written, the home and the rest are not
+sandbox, and the profile hid that program. No command could run. The stand-in could not see it; the real sandbox did.
+The engine now names that file alone, never its folder, and <code>contained</code> holds: its folder is written, the home and the rest are not
 read, the network is refused. A commit fails, as its source said.</p>
 
 <h2>Tests</h2>
 <div class="wrap"><table>
 <tr><th>Run</th><th class="num">Tests</th><th>Result</th></tr>
 <tr><td>Python 3.12.3, without the panel's library</td><td class="num">241</td><td>all passed, 30 skipped</td></tr>
-<tr><td>The same with it (Textual 8.2.8)</td><td class="num">241</td><td>1 failed, 7 skipped</td></tr>
+<tr><td>The same with it (Textual 8.2.8)</td><td class="num">241</td><td>all passed, 7 skipped</td></tr>
 </table></div>
 <p class="note">One timing test, already known, failed in an earlier run: repeated 20 times, it failed 3 times on the version before and
-once on this one. The failure with the panel's library is a timing test of the panel: 5 in 12 on both versions. The run is
+once on this one. One earlier run with the panel's library failed on a timing test of the panel: 5 in 12 on both versions. The run is
 in <a href="../docs/run-loop-011.md">docs/run-loop-011.md</a>.</p>
 
 <h2>Left to the owner</h2>

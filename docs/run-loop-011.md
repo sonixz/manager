@@ -77,7 +77,8 @@ Codex 0.169.0 can run one command in its sandbox (`codex sandbox`), with no sign
 below are the ones a launch gives. Private folders under `/srv`, no network but the loopback one, an empty home.
 
 **It found a fault in this loop's first version**: the sandbox starts the `codex` program again inside itself, and the
-`contained` profile did not let it read that program's folder, so no command could run. The engine now names that folder.
+`contained` profile did not let it read that program, so no command could run. The engine now names the program's file alone, never its
+folder: a program kept in a home must not open the home. Naming the folder gave the same results, line for line.
 
 ```text
 codex-cli 0.169.0
@@ -95,7 +96,7 @@ codex-cli 0.169.0
   network                      exit 0
 
 ## contained
-   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>/codex" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
   starts at all                exit 0    hello
   write in the folder          exit 0    x
   write in an extra folder     exit 0    ok
@@ -110,18 +111,18 @@ git version 2.43.0
   commit in a plain clone      exit 128  fatal: Unable to create '/srv/main/.git/index.lock': Read-only file system
 
 ## contained, network named
-   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/extra" = "write" }, network = { enabled = true } } -c default_permissions="manager"
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>/codex" = "read", "/srv/extra" = "write" }, network = { enabled = true } } -c default_permissions="manager"
   starts at all                exit 0    hello
   network                      exit 0    connected
 
 ## contained, a worktree, main's .git readable
-   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/main/.git" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
-  git log                      exit 0    3d179db a
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>/codex" = "read", "/srv/main/.git" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
+  git log                      exit 0    03c8b7a a
   read main's .git             exit 0    ref: refs/heads/main
   commit                       exit 128  fatal: Unable to create '/srv/main/.git/worktrees/wt/index.lock': Read-only file system
 
 ## contained, a worktree, main's .git not named
-   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>/codex" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
   git log                      exit 128  fatal: not a git repository: /srv/main/.git/worktrees/wt
   read main's .git             exit 1    cat: /srv/main/.git/HEAD: No such file or directory
 
@@ -138,7 +139,7 @@ git version 2.43.0
   run python, git              exit 0    1
 git version 2.43.0
   network                      exit 1    PermissionError: [Errno 1] Operation not permitted
-  git log                      exit 0    3d179db a
+  git log                      exit 0    03c8b7a a
   read main's .git             exit 0    ref: refs/heads/main
   commit                       exit 128  fatal: Unable to create '/srv/main/.git/worktrees/wt/index.lock': Read-only file system
   commit in a plain clone      exit 128  fatal: Unable to create '/srv/main/.git/index.lock': Read-only file system
@@ -154,4 +155,5 @@ own that disappears. The machine is WSL2, with no `bwrap` of its own: Codex carr
 ## Not run
 
 A real Codex session, a sign-in, a model call: the owner's. Whether the sandbox starts on another machine is that machine's
-own question (it needs user namespaces). An npm install of Codex was not tried: its folder is found by a test only.
+own question (it needs user namespaces). An npm install of Codex was not tried: its package folder is found by a test only. A script of one's own that starts Codex
+from elsewhere is named in the session's record: `contained` may refuse every command there.

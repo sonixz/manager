@@ -178,15 +178,34 @@ class CodexWordsTest(unittest.TestCase):
             self.assertNotIn(":root", profile["filesystem"])
             self.assertFalse(profile["network"]["enabled"])
 
-    def test_the_folder_codex_runs_from_is_readable_inside_its_sandbox(self):
-        tmp = os.path.realpath(tempfile.mkdtemp(prefix="mgr-prog-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        for at in ("releases/1/bin/codex", "lib/node_modules/@vendor/codex/bin/codex.js"):
-            os.makedirs(os.path.dirname(os.path.join(tmp, at)))
-            open(os.path.join(tmp, at), "w").close()
-            os.symlink(os.path.join(tmp, at), os.path.join(tmp, "codex-" + at[:3]))
-        self.assertEqual(tools.codex_program_folder(tmp + "/codex-rel"), tmp + "/releases/1/bin")
-        self.assertEqual(tools.codex_program_folder(tmp + "/codex-lib"), tmp + "/lib/node_modules/@vendor")
+    def test_contained_reads_the_codex_program_and_never_the_folder_it_is_kept_in(self):
+        home = os.path.realpath(tempfile.mkdtemp(prefix="mgr-prog-"))
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        data = home + "/data"  # the engine's: a session's folder may be under it
+        places = {
+            "a release's folder": "/releases/1/bin/codex",
+            "the home itself": "/codex",
+            "the tool's own home, beside its sign-in": "/.codex/codex",
+            "above the engine's data and a session's folder": "/data/codex",
+        }
+        for where, at in places.items():
+            os.makedirs(os.path.dirname(home + at), exist_ok=True)
+            with open(home + at, "wb") as f:
+                f.write(b"\x7fELF")
+            os.symlink(home + at, home + "/link")
+            named, enough = tools.codex_program(home + "/link")
+            os.unlink(home + "/link")
+            self.assertEqual((named, enough), (home + at, True), where)
+            for kept in (home, home + "/.codex", data):
+                self.assertFalse((kept + "/").startswith(named + "/"), where)
+        npm = home + "/lib/node_modules/@vendor/codex/bin/codex.js"
+        os.makedirs(os.path.dirname(npm))
+        with open(npm, "w") as f:
+            f.write("#!/usr/bin/env node")
+        self.assertEqual(tools.codex_program(npm), (home + "/lib/node_modules/@vendor", True))
+        with open(home + "/codex", "w") as f:
+            f.write("#!/bin/sh")
+        self.assertEqual(tools.codex_program(home + "/codex"), (home + "/codex", False))
 
     def test_what_does_not_apply_is_said(self):
         self.assertEqual(tools.not_applied("claude", "auto", "open", False), [])
@@ -289,7 +308,9 @@ class CodexSessionTest(unittest.TestCase):
         self.assertEqual(seen["options"]["mcp_servers"]["docs"], {"url": "https://example.org/mcp"})
         self.assertIs(seen["options"]["check_for_update_on_startup"], False)
         self.assertEqual(seen["options"]["default_permissions"], "manager")
-        self.assertEqual(seen["options"]["permissions"]["manager"]["filesystem"][os.path.realpath(self.bin)], "read")
+        self.assertEqual(seen["options"]["permissions"]["manager"]["filesystem"][os.path.realpath(self.bin + "/codex")], "read")
+        self.assertNotIn(os.path.realpath(self.bin), seen["options"]["permissions"]["manager"]["filesystem"])
+        self.assertIn("is a script", " ".join(self.s.describe(self.s.store.get(d["id"]))["not_applied"]))
         self.assertNotIn("sbmcp_", " ".join(seen["args"]))
         self.assertFalse([a for a in seen["args"] if "MANAGER_SESSION_TOKEN=" in a])
         self.assertTrue(any("refusal rules" in n for n in self.s.get(d["id"])["not_applied"]))

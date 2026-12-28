@@ -556,7 +556,7 @@ class Sessions:
                 readable.append(os.path.join(os.path.abspath(rec["base_repo"]), ".git"))
             program = find_program("codex")
             if program:
-                readable.append(tools.codex_program_folder(program))
+                readable.append(tools.codex_program(program)[0])
             flags = tools.codex_flags(rec.get("level") or "auto", self.access_of(rec), [d["path"] for d in dirs if d["write"]], readable)
             # Loop 011: no « update available » question at start (options of this launch only, as the rest)
             notify = ["-c", "notify=" + json.dumps(hook + ["codex"])] + flags + ["-c", "check_for_update_on_startup=false"] + self._codex_mcp(rec)
@@ -586,9 +586,13 @@ class Sessions:
         """Loop 011 (M52): what this session does not get or is not held to, in sentences, kept in its record."""
         if not tools.is_agent(rec["tool"]):
             return []
-        why = self.owner_servers()[1]
-        return tools.not_applied(rec["tool"], rec.get("level") or "auto", self.access_of(rec), self.git_rights(rec)["push"]) + \
-            ([why] if why else [])
+        why = [w for w in [self.owner_servers()[1]] if w]
+        if rec["tool"] == "codex" and self.access_of(rec) == "contained":
+            program = find_program("codex")
+            if program and not tools.codex_program(program)[1]:
+                why.append("contained: the codex found here is a script, and the program it starts is not known: Codex's sandbox "
+                           "may refuse every command (it never opens more instead)")
+        return tools.not_applied(rec["tool"], rec.get("level") or "auto", self.access_of(rec), self.git_rights(rec)["push"]) + why
 
     # ---------------------------------------------------------------- Loop 005: each session's own memory access
     def memory_label(self, rec: dict) -> str:

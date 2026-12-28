@@ -43,7 +43,7 @@
     {
       "command": "python3 -m unittest, all 241 tests in isolated groups (Python 3.12.3, no network, empty environment, without Textual)",
       "result": "passed",
-      "notes": "241 run, all passed, 30 skipped, on the final tree. In an earlier full run test_codex_notify_and_terminal_activity failed: a comparison on the wall clock, known since Loop 003, not fixed here; repeated 20 times it failed 3 times on 0.10.0 and once on this loop."
+      "notes": "241 run, all passed, 30 skipped, on the final tree. In two earlier full runs test_codex_notify_and_terminal_activity failed: a comparison on the wall clock, known since Loop 003, not fixed here; repeated 20 times it failed 3 times on 0.10.0 and once on this loop."
     },
     {
       "command": "uvx ruff check manager tests; uvx mypy manager",
@@ -62,13 +62,13 @@
     },
     {
       "command": "the same suite with Textual 8.2.8",
-      "result": "failed",
-      "notes": "241 run, 1 failed, 7 skipped: test_two_panes, a narrow terminal (keys to the new session not seen in 15 s). Repeated 12 times, 4 at a time: 5 failures on 0.10.0, 5 on this loop. All had passed on 0f0c27d."
+      "result": "passed",
+      "notes": "241 run, all passed, 7 skipped, on the final tree. The run before had 1 failure: test_two_panes, a narrow terminal (a timing test); repeated 12 times it failed 5 times on 0.10.0 and 5 on this loop."
     },
     {
       "command": "codex sandbox with the launch's own options (real Codex 0.169.0, no sign-in, no model; docs/run-loop-011.md)",
       "result": "passed",
-      "notes": "First version: failed, no command could run (the profile hid Codex's own program folder). Fixed; then folder and extra folder written, home and outside neither read nor written, network refused unless named, main's .git readable from a worktree, a commit refused."
+      "notes": "First version: failed, no command could run (the profile hid Codex's own program; its file alone is named now). Fixed; then folder and extra folder written, home and outside neither read nor written, network refused unless named, main's .git readable from a worktree, a commit refused."
     },
     {
       "command": "a real Codex session",
