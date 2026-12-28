@@ -13,6 +13,7 @@ import unittest
 
 from manager import mcp_agents, servers, tools, usage
 from manager.api import load_token, serve
+from manager.memory import Memory
 from manager.panel import view
 from manager.sessions import LEVEL_FLAGS, TOOLS, Sessions, tools_status
 from manager.store import Store
@@ -177,6 +178,16 @@ class CodexWordsTest(unittest.TestCase):
             self.assertNotIn(":root", profile["filesystem"])
             self.assertFalse(profile["network"]["enabled"])
 
+    def test_the_folder_codex_runs_from_is_readable_inside_its_sandbox(self):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="mgr-prog-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        for at in ("releases/1/bin/codex", "lib/node_modules/@vendor/codex/bin/codex.js"):
+            os.makedirs(os.path.dirname(os.path.join(tmp, at)))
+            open(os.path.join(tmp, at), "w").close()
+            os.symlink(os.path.join(tmp, at), os.path.join(tmp, "codex-" + at[:3]))
+        self.assertEqual(tools.codex_program_folder(tmp + "/codex-rel"), tmp + "/releases/1/bin")
+        self.assertEqual(tools.codex_program_folder(tmp + "/codex-lib"), tmp + "/lib/node_modules/@vendor")
+
     def test_what_does_not_apply_is_said(self):
         self.assertEqual(tools.not_applied("claude", "auto", "open", False), [])
         said = " ".join(tools.not_applied("codex", "auto", "open", False))
@@ -278,6 +289,7 @@ class CodexSessionTest(unittest.TestCase):
         self.assertEqual(seen["options"]["mcp_servers"]["docs"], {"url": "https://example.org/mcp"})
         self.assertIs(seen["options"]["check_for_update_on_startup"], False)
         self.assertEqual(seen["options"]["default_permissions"], "manager")
+        self.assertEqual(seen["options"]["permissions"]["manager"]["filesystem"][os.path.realpath(self.bin)], "read")
         self.assertNotIn("sbmcp_", " ".join(seen["args"]))
         self.assertFalse([a for a in seen["args"] if "MANAGER_SESSION_TOKEN=" in a])
         self.assertTrue(any("refusal rules" in n for n in self.s.get(d["id"])["not_applied"]))
@@ -289,7 +301,11 @@ class CodexSessionTest(unittest.TestCase):
         with open(path) as f:
             given = json.load(f)["mcpServers"]
         self.assertEqual(given["docs"], {"type": "http", "url": "https://example.org/mcp"})
-        self.assertEqual(set(given["manager"]), {"type", "command", "args"})  # as before Loop 011
+        # as 0.10.0 wrote them, key for key: the engine's own entry and the memory's relay
+        self.assertEqual(given["manager"], {"type": "stdio", "command": sys.executable, "args": [mcp_agents.__file__]})
+        relay = Memory("http://127.0.0.1:1", "/none", self.s.home, "read", "memory").server("abc")
+        self.assertEqual(set(relay), {"type", "command", "args"})
+        self.assertEqual(servers.for_claude(relay), relay)
         self.assertEqual(self.s.get(d["id"])["not_applied"], [])
         self.name_servers({"docs": {"url": "https://example.org/mcp", "headers": {"X": "opens-it"}}, "b": {"url": "http://b/"}})
         two = self.s.create("Two", "claude", self.work)

@@ -313,10 +313,11 @@ Claude Code and Codex do not take the same rules. `not_applied`, in a session's 
 start, says in sentences what does not apply to that session. For Codex: the engine's refusal rules and git rights are not
 enforced; `edits` and `auto` are the same; `.git` is read only inside its sandbox, so a commit asks (`ask`) or fails (`edits`,
 `auto`); its network is off unless `MANAGER_CODEX_NETWORK` names the level. `contained` gives Codex a permission profile of
-that launch, at every level, `full` too: this was read in Codex 0.169.0's source and has not been run with the real program.
+that launch, at every level, `full` too: tried with the real 0.169.0's own sandbox, not yet in a real session.
 
 `GET /tools` says for each tool whether a sign-in is there (`sign_in`), from the presence of its file or the name of its
-variable. Nothing is opened, and « seen » does not say that the sign-in still works.
+variable. Nothing is opened, and « seen » does not say that the sign-in still works. A key given to sessions by
+its name ([Secrets](#secrets-given-to-a-session)) is not in the engine's environment, so it does not show there.
 
 ## First steps on a fresh machine
 

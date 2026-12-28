@@ -6,7 +6,7 @@
   "delivered": [
     "manager/tools.py: one description per tool; sessions, usage and the lists follow it.",
     "manager/servers.py and MANAGER_SERVERS_FILE: the owner's MCP servers for every tool, names only.",
-    "Codex: env_vars for the engine's server, contained as a permission profile, extra folders, MANAGER_CODEX_NETWORK per level, no update question at start.",
+    "Codex: env_vars for the engine's server, contained as a permission profile (tried in the real sandbox), extra folders, MANAGER_CODEX_NETWORK per level, no update question at start.",
     "not_applied in a session's record and in a client's start notes.",
     "Codex's approval read from its question box, with the question as the message (M42).",
     "Usage folders from CODEX_HOME and CLAUDE_CONFIG_DIR (M53).",
@@ -41,9 +41,9 @@
   ],
   "tests": [
     {
-      "command": "python3 -m unittest, all 240 tests in isolated groups (Python 3.12.3, no network, empty environment, without Textual)",
+      "command": "python3 -m unittest, all 241 tests in isolated groups (Python 3.12.3, no network, empty environment, without Textual)",
       "result": "passed",
-      "notes": "240 run, all passed, 30 skipped, on the final tree. In an earlier full run test_codex_notify_and_terminal_activity failed: a comparison on the wall clock, known since Loop 003, not fixed here; repeated 20 times it failed 3 times on 0.10.0 and once on this loop."
+      "notes": "241 run, all passed, 30 skipped, on the final tree. In an earlier full run test_codex_notify_and_terminal_activity failed: a comparison on the wall clock, known since Loop 003, not fixed here; repeated 20 times it failed 3 times on 0.10.0 and once on this loop."
     },
     {
       "command": "uvx ruff check manager tests; uvx mypy manager",
@@ -62,8 +62,13 @@
     },
     {
       "command": "the same suite with Textual 8.2.8",
+      "result": "failed",
+      "notes": "241 run, 1 failed, 7 skipped: test_two_panes, a narrow terminal (keys to the new session not seen in 15 s). Repeated 12 times, 4 at a time: 5 failures on 0.10.0, 5 on this loop. All had passed on 0f0c27d."
+    },
+    {
+      "command": "codex sandbox with the launch's own options (real Codex 0.169.0, no sign-in, no model; docs/run-loop-011.md)",
       "result": "passed",
-      "notes": "240 run, all passed, 7 skipped"
+      "notes": "First version: failed, no command could run (the profile hid Codex's own program folder). Fixed; then folder and extra folder written, home and outside neither read nor written, network refused unless named, main's .git readable from a worktree, a commit refused."
     },
     {
       "command": "a real Codex session",
@@ -73,7 +78,7 @@
   ],
   "blockers": [],
   "remainingWork": [
-    "Try the contained profile, the MCP servers and a commit with the real Codex: the owner's go.",
+    "Try the MCP servers and a whole session with the real Codex: the owner's go.",
     "The owner's choices: may Codex write .git inside its sandbox, and the levels with the network.",
     "The timing test on the wall clock.",
     "Gemini CLI, OpenCode, Antigravity CLI: the next loops."

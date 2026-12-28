@@ -71,17 +71,24 @@ Codex's sandbox is the owner's choice per level.</li>
 <tr><td>Codex 0.169.0's version and help</td><td>real program, no network, empty home</td></tr>
 <tr><td>What Codex does with its options</td><td>read in its source, at that version's tag</td></tr>
 <tr><td>Sessions, servers, approvals, usage</td><td>stand-ins, in a real tmux</td></tr>
-<tr><td>A real Codex session, the <code>contained</code> profile in the real program</td><td>not run</td></tr>
+<tr><td>The <code>contained</code> profile, writes, reads, network, a commit</td><td>real program, its own sandbox, no sign-in</td></tr>
+<tr><td>A real Codex session</td><td>not run</td></tr>
 </table></div>
+
+<h2>What the real sandbox showed</h2>
+<p>The first version of the <code>contained</code> profile did not work: Codex starts its own program again inside its
+sandbox, and the profile hid that program's folder. No command could run. The stand-in could not see it; the real sandbox did.
+The engine now names the folder, and <code>contained</code> holds: its folder is written, the home and the rest are not
+read, the network is refused. A commit fails, as its source said.</p>
 
 <h2>Tests</h2>
 <div class="wrap"><table>
 <tr><th>Run</th><th class="num">Tests</th><th>Result</th></tr>
-<tr><td>Python 3.12.3, without the panel's library</td><td class="num">240</td><td>all passed, 30 skipped</td></tr>
-<tr><td>The same with it (Textual 8.2.8)</td><td class="num">240</td><td>all passed, 7 skipped</td></tr>
+<tr><td>Python 3.12.3, without the panel's library</td><td class="num">241</td><td>all passed, 30 skipped</td></tr>
+<tr><td>The same with it (Textual 8.2.8)</td><td class="num">241</td><td>1 failed, 7 skipped</td></tr>
 </table></div>
 <p class="note">One timing test, already known, failed in an earlier run: repeated 20 times, it failed 3 times on the version before and
-once on this one. The run is
+once on this one. The failure with the panel's library is a timing test of the panel: 5 in 12 on both versions. The run is
 in <a href="../docs/run-loop-011.md">docs/run-loop-011.md</a>.</p>
 
 <h2>Left to the owner</h2>

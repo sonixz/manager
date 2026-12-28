@@ -151,6 +151,14 @@ def codex_question(screen: str) -> str:
     return ""
 
 
+def codex_program_folder(program: str) -> str:
+    """The folder Codex runs from. Its sandbox starts the same program again inside itself: unreadable there, no command
+    runs at all (seen with the real 0.169.0). An npm install keeps that program in a package beside its launcher."""
+    path = os.path.realpath(program)
+    head, inside, tail = path.partition("/node_modules/")
+    return head + inside + tail.split("/")[0] if inside else os.path.dirname(path)
+
+
 def codex_network_levels() -> frozenset[str]:
     """The levels whose sandbox has the network (MANAGER_CODEX_NETWORK, the owner's choice; none by default)."""
     return frozenset(x.strip() for x in setting("CODEX_NETWORK")[0].split(",") if x.strip())

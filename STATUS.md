@@ -52,21 +52,22 @@ stand-ins only: no real `gh`, no real key, no GitHub.
 One description for every coding tool (`manager/tools.py`), and what a Codex session was missing (findings M42, M52, M53 and
 M54 of the hosted lab). The run is [docs/run-loop-011.md](docs/run-loop-011.md); the tests are in
 `tests/python/test_tools.py`. **Stand-ins only: no real Codex or Claude Code session was started.** What Codex does was read
-in its source at the tag of 0.169.0; its real program was run for its version and its help.
+in its source at the tag of 0.169.0; its real program was run for its version, its help and its sandbox.
 
 | What | How it was verified |
 |---|---|
 | Codex starts an MCP server with eleven variables of its own list, none of a session's: until now the engine's server had no token there. The launch now names the four it needs, and it answers in the session's name | Codex's source; a stand-in that starts its servers that way, in the tests and the run |
 | The servers of `MANAGER_SERVERS_FILE` reach both tools; a file that holds a value gives none, and the record says so without repeating it | tests, the run |
-| `contained` for Codex is a permission profile, at every level, `full` too (before: no difference, and at `full` no sandbox) | the options, parsed as TOML; **not run with the real Codex** |
+| `contained` for Codex is a permission profile, at every level, `full` too (before: no difference, and at `full` no sandbox) | run in the real 0.169.0's sandbox (`codex sandbox`, no sign-in): the folder and the extra ones are written, the rest is neither read nor written, no network; **not in a real session** |
 | `MANAGER_CODEX_NETWORK` per level; extra folders passed; no update question at start | tests, the run |
 | Codex's approval is its question box at the end of the screen, with the question as the message; « allow » in an answer is not one | a screen written from Codex's source, in tmux |
 | Usage is looked for in `$CODEX_HOME` and `$CLAUDE_CONFIG_DIR` | tests |
 | `GET /tools` says whether a sign-in is there; the file is not opened (the test makes it unreadable) | tests, the run |
 | Claude Code's launch: the same options and the same files as before when no new setting is used | the earlier tests, unchanged |
 
-Tests: 240, offline (12 new). On Python 3.12.3 without the panel's library: 240 run, all passed, 30
-skipped; with it (Textual 8.2.8) 240 run, all passed, 7 skipped. In an earlier full run `test_engine`'s « Codex notify and
+Tests: 241, offline (13 new). On Python 3.12.3 without the panel's library: 241 run, all passed, 30
+skipped; with it (Textual 8.2.8) 241 run, 1 failed, 7 skipped. In the last run with it, one panel test failed (`test_two_panes`, a narrow terminal): a timing one too, 5 failures in 12
+on 0.10.0 and 5 in 12 here, several at a time. In an earlier full run `test_engine`'s « Codex notify and
 terminal activity » failed: it is the known timing one (repeated 20 times, it failed 3 times on 0.10.0 and once on this
 loop). Ruff, mypy and the public check: clean.
 

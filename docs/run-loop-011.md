@@ -71,7 +71,87 @@ $ the servers' file now holds a value (« headers »); POST /sessions  claude
 | Hooks from the command line are untrusted and open a review at start; the option that skips it covers a repository's hooks | `hooks/src/engine/discovery.rs`, `tui/src/startup_hooks_review.rs` |
 | The approval box: its titles and its footer | `tui/src/bottom_pane/approval_overlay.rs` |
 
+## Run with the real Codex: its sandbox, with the launch's own options
+
+Codex 0.169.0 can run one command in its sandbox (`codex sandbox`), with no sign-in, no model and no session. The options
+below are the ones a launch gives. Private folders under `/srv`, no network but the loopback one, an empty home.
+
+**It found a fault in this loop's first version**: the sandbox starts the `codex` program again inside itself, and the
+`contained` profile did not let it read that program's folder, so no command could run. The engine now names that folder.
+
+```text
+codex-cli 0.169.0
+
+## control, no sandbox
+  starts at all                exit 0
+  write in the folder          exit 0
+  write in an extra folder     exit 0
+  write outside                exit 0
+  write in the home            exit 0
+  read outside                 exit 0
+  read in the home             exit 0
+  write in /tmp                exit 0
+  run python, git              exit 0
+  network                      exit 0
+
+## contained
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
+  starts at all                exit 0    hello
+  write in the folder          exit 0    x
+  write in an extra folder     exit 0    ok
+  write outside                exit 2    /bin/sh: 1: cannot create /srv/outside/new: Directory nonexistent   [on the disk: nothing]
+  write in the home            exit 0       [on the disk: nothing]
+  read outside                 exit 1    cat: /srv/outside/f: No such file or directory
+  read in the home             exit 1    cat: /srv/home/f: No such file or directory
+  write in /tmp                exit 0    ok
+  run python, git              exit 0    1
+git version 2.43.0
+  network                      exit 1    PermissionError: [Errno 1] Operation not permitted
+  commit in a plain clone      exit 128  fatal: Unable to create '/srv/main/.git/index.lock': Read-only file system
+
+## contained, network named
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/extra" = "write" }, network = { enabled = true } } -c default_permissions="manager"
+  starts at all                exit 0    hello
+  network                      exit 0    connected
+
+## contained, a worktree, main's .git readable
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/main/.git" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
+  git log                      exit 0    3d179db a
+  read main's .git             exit 0    ref: refs/heads/main
+  commit                       exit 128  fatal: Unable to create '/srv/main/.git/worktrees/wt/index.lock': Read-only file system
+
+## contained, a worktree, main's .git not named
+   -c permissions.manager={ filesystem = { ":minimal" = "read", ":tmpdir" = "write", ":slash_tmp" = "write", ":workspace_roots" = {"."="write"}, "<codex's folder>" = "read", "/srv/extra" = "write" }, network = { enabled = false } } -c default_permissions="manager"
+  git log                      exit 128  fatal: not a git repository: /srv/main/.git/worktrees/wt
+  read main's .git             exit 1    cat: /srv/main/.git/HEAD: No such file or directory
+
+## open (workspace-write)
+   -c sandbox_mode="workspace-write"
+  starts at all                exit 0    hello
+  write in the folder          exit 0    x
+  write in an extra folder     exit 2    /bin/sh: 1: cannot create /srv/extra/in: Read-only file system
+  write outside                exit 2    /bin/sh: 1: cannot create /srv/outside/new: Read-only file system   [on the disk: nothing]
+  write in the home            exit 2    /bin/sh: 1: cannot create /srv/home/new: Read-only file system   [on the disk: nothing]
+  read outside                 exit 0    outside
+  read in the home             exit 0    home
+  write in /tmp                exit 0    ok
+  run python, git              exit 0    1
+git version 2.43.0
+  network                      exit 1    PermissionError: [Errno 1] Operation not permitted
+  git log                      exit 0    3d179db a
+  read main's .git             exit 0    ref: refs/heads/main
+  commit                       exit 128  fatal: Unable to create '/srv/main/.git/worktrees/wt/index.lock': Read-only file system
+  commit in a plain clone      exit 128  fatal: Unable to create '/srv/main/.git/index.lock': Read-only file system
+
+## open, network named
+   -c sandbox_mode="workspace-write" -c sandbox_workspace_write.network_access=true
+  network                      exit 0    connected
+```
+
+In « write in the home », under `contained`, the shell says 0 and the file is not on the disk: the sandbox has a home of its
+own that disappears. The machine is WSL2, with no `bwrap` of its own: Codex carried one.
+
 ## Not run
 
-A real Codex session, a sign-in, a model call: the owner's. So what the real program does with the `contained` profile, and
-whether its sandbox starts on a given machine, are not known from this loop.
+A real Codex session, a sign-in, a model call: the owner's. Whether the sandbox starts on another machine is that machine's
+own question (it needs user namespaces). An npm install of Codex was not tried: its folder is found by a test only.

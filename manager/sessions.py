@@ -554,6 +554,9 @@ class Sessions:
             readable = [d["path"] for d in dirs if not d["write"]]
             if rec.get("worktree") and rec.get("base_repo"):   # a worktree's git folder is the main repository's
                 readable.append(os.path.join(os.path.abspath(rec["base_repo"]), ".git"))
+            program = find_program("codex")
+            if program:
+                readable.append(tools.codex_program_folder(program))
             flags = tools.codex_flags(rec.get("level") or "auto", self.access_of(rec), [d["path"] for d in dirs if d["write"]], readable)
             # Loop 011: no « update available » question at start (options of this launch only, as the rest)
             notify = ["-c", "notify=" + json.dumps(hook + ["codex"])] + flags + ["-c", "check_for_update_on_startup=false"] + self._codex_mcp(rec)
